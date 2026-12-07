@@ -114,6 +114,60 @@ export default function Home() {
     { id: "hi", label: "हिंदी", code: "hi-IN", speechLang: "hi-IN" },
   ] as const;
 
+  const languageIdByCode = {
+    "mr-IN": "mr",
+    "hi-IN": "hi",
+    "kn-IN": "kn",
+    "en-US": "en",
+  } as const;
+  const operatorCopy = {
+    mr: {
+      analyze: "घटनेचे विश्लेषण करा",
+      analyzing: "विश्लेषण करत आहे...",
+      voiceInput: "आवाजाने माहिती द्या",
+      listening: "ऐकत आहे",
+      attachPhoto: "फोटो जोडा",
+      removePhoto: "अपलोड केलेला फोटो हटवा",
+      listenToResponse: "प्रतिसाद ऐका",
+      stopSpeaking: "आवाज थांबवा",
+    },
+    hi: {
+      analyze: "घटना का विश्लेषण करें",
+      analyzing: "विश्लेषण किया जा रहा है...",
+      voiceInput: "बोलकर जानकारी दें",
+      listening: "सुन रहा है",
+      attachPhoto: "फोटो जोड़ें",
+      removePhoto: "अपलोड की गई तस्वीर हटाएं",
+      listenToResponse: "जवाब सुनें",
+      stopSpeaking: "आवाज रोकें",
+    },
+    kn: {
+      analyze: "ಘಟನೆಯನ್ನು ವಿಶ್ಲೇಷಿಸಿ",
+      analyzing: "ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...",
+      voiceInput: "ಧ್ವನಿಯ ಮೂಲಕ ಹೇಳಿ",
+      listening: "ಕೇಳುತ್ತಿದೆ",
+      attachPhoto: "ಫೋಟೋ ಸೇರಿಸಿ",
+      removePhoto: "ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಚಿತ್ರ ತೆಗೆದುಹಾಕಿ",
+      listenToResponse: "ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ಆಲಿಸಿ",
+      stopSpeaking: "ಧ್ವನಿಯನ್ನು ನಿಲ್ಲಿಸಿ",
+    },
+    en: {
+      analyze: "Analyze Incident",
+      analyzing: "Analyzing...",
+      voiceInput: "Voice Input",
+      listening: "Listening",
+      attachPhoto: "Attach Photo",
+      removePhoto: "Remove uploaded photo",
+      listenToResponse: "Listen to response",
+      stopSpeaking: "Stop speaking",
+    },
+  } as const;
+  const activeLanguage =
+    selectedLang === "auto"
+      ? languageIdByCode[data?.languageCode ?? "en-US"]
+      : selectedLang;
+  const activeCopy = operatorCopy[activeLanguage];
+
   const placeholders: Record<string, string> = {
     auto: "कोणत्याही भाषेत औद्योगिक घटनेचे वर्णन करा / Describe an industrial incident in any language...",
     mr: "औद्योगिक घटनेचे वर्णन करा किंवा Ctrl+V ने संबंधित फोटो पेस्ट करा...",
@@ -361,7 +415,7 @@ export default function Home() {
             <h1 className="font-bold text-lg tracking-wide text-white flex items-center gap-2">
               RERRO{" "}
               <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-400 border border-cyan-800">
-                Edge Grid v2.5
+                RERRO Safety Triage
               </span>
             </h1>
             <p className="text-xs text-slate-400">
@@ -461,7 +515,7 @@ export default function Home() {
               />
               <button
                 type="button"
-                aria-label="Remove uploaded incident image"
+                aria-label={activeCopy.removePhoto}
                 onClick={removeImage}
                 className="absolute -top-2 -right-2 bg-red-600 hover:bg-red-500 text-white rounded-full p-1 shadow"
               >
@@ -490,14 +544,14 @@ export default function Home() {
                   />
                 )}
                 {isRecording
-                  ? `Listening (${languageOptions.find((l) => l.id === selectedLang)?.label})...`
-                  : `Voice Ingest (${selectedLang.toUpperCase()})`}
+                  ? `${activeCopy.listening} (${languageOptions.find((l) => l.id === selectedLang)?.label})...`
+                  : activeCopy.voiceInput}
               </button>
 
               <input
                 type="file"
                 accept="image/*"
-                aria-label="Attach an industrial incident image"
+                aria-label={activeCopy.attachPhoto}
                 ref={fileInputRef}
                 onChange={handleImageUpload}
                 className="hidden"
@@ -511,7 +565,7 @@ export default function Home() {
                   aria-hidden="true"
                   className="w-4 h-4 text-blue-400"
                 />
-                Attach Photo
+                {activeCopy.attachPhoto}
               </button>
             </div>
 
@@ -526,12 +580,12 @@ export default function Home() {
                     aria-hidden="true"
                     className="w-4 h-4 animate-spin"
                   />
-                  Analyzing Real-Time...
+                  {activeCopy.analyzing}
                 </>
               ) : (
                 <>
                   <Send aria-hidden="true" className="w-4 h-4" />
-                  Synthesize Action Grid
+                  {activeCopy.analyze}
                 </>
               )}
             </button>
@@ -578,7 +632,9 @@ export default function Home() {
                           className="w-3.5 h-3.5 text-cyan-400"
                         />
                       )}
-                      {isSpeaking ? "Stop Voice" : "Voice Out (Speak)"}
+                      {isSpeaking
+                        ? activeCopy.stopSpeaking
+                        : activeCopy.listenToResponse}
                     </button>
                   </div>
                   <h2 className="text-xl font-bold text-white mt-2">
