@@ -1,97 +1,142 @@
-# 🚨 RERRO — Resilient Emergency Response & Resource Orchestrator
-> **Autonomous Multimodal Field Intelligence & Rapid Crisis Dispatch System**  
-> *Engineered for Prompt War: Build Beyond AI*
+# RERRO — Resilient Emergency Response & Resource Orchestrator
 
----
+## Chosen Vertical (Industries)
 
-## 🌐 Production & Source Links
-- **Live Production URL:** https://rerro-ai.vercel.app
-- **Public GitHub Repository:** https://github.com/hajareakshata5-cell/rerro-ai
-- **Primary AI Model:** `gemini-3.8-flash` via official `@google/genai` SDK
+**Industries — Industrial Safety & Emergency Response Automation.** RERRO is designed only for industrial sites such as factories, warehouses, and plants.
 
----
+## Problem Identified
 
-## 🎯 Problem Statement & Alignment
-Standard chatbots fail during critical real-world emergencies due to conversational latency, unvalidated formatting, and fragile network requirements. **RERRO** goes beyond basic conversational wrappers to provide an autonomous, deterministic, multimodal field intelligence engine. It ingests ground-truth visual inputs (incident photos, CCTV captures) and multi-lingual voice feeds, transforming them into immediate tactical triage directives in seconds.
+Industrial incidents need fast, structured communication, but incident details may arrive as unstructured text, voice transcripts, or photos. Delays and inconsistent reporting can make it harder for site teams to coordinate an initial response.
 
----
+## Target Audience
 
-## 🏆 PromptWars Evaluation Rubric Alignment (10/10 Focus)
+Industrial safety officers, site incident commanders, control-room operators, and emergency response coordinators.
 
-### 1. 💎 Code Quality
-- **Strictly Typed Architecture:** Built with Next.js App Router, React 19, and full-stack TypeScript.
-- **Deterministic Schemas:** Clean separation of concerns with serverless API edge routes (`app/api/generate/route.ts`) and modular UI execution nodes.
-- **Zero Hallucination Parsing:** Direct JSON output enforcement eliminating unpredictable markdown wrappers.
+## Proposed Solution
 
-### 2. 🛡️ Security
-- **Server-Side Edge Proxy:** Complete zero-trust boundary. Sensitive Google Gemini API keys are scoped entirely to serverless execution environments and never exposed to the client.
-- **Payload Sanitization:** Robust regex sanitization for base64 visual streams preventing malformed buffer injection.
-- **Stateless Execution:** In-memory context processing with zero persistent client data exposure.
+RERRO accepts an incident description and an optional image, then requests a structured triage summary and response checklist. Operators can use supported regional languages for input and spoken output.
 
-### 3. ⚡ Efficiency & Performance
-- **HTML5 Canvas Compression Engine:** Automatically downsamples and optimizes high-resolution field imagery to `<200KB` on-device before transmission, saving **>85% network bandwidth**.
-- **Edge Latency Optimization:** Tailored `maxOutputTokens: 1024` with optimized failover budgets delivering rapid, deterministic field directives.
-- **Adaptive Resilience:** Built-in exponential backoff preventing upstream transient 503 stalls from disrupting life-critical workflows.
+RERRO is a decision-support prototype; it does not dispatch responders, contact emergency services, or replace a site's approved emergency procedures.
 
-### 4. 🧪 Testing & Verification
-- **Automated Test Suite:** Built-in schema determinism tests runnable via:
-  ```bash
-  npm test
+## Approach & Logic
 
-  Field Verified Ingestion: Live verification with both regional multilingual text inputs and multimodal high-impact collision snapshots.
+The browser sends the incident text and optional compressed image to a server-side Next.js route. The route validates the request, calls the Gemini API using a server-only key, and returns a response matching a defined incident schema. If the AI service is unavailable or returns invalid data, the route returns a deterministic safety-oriented fallback.
 
-5. ♿ Accessibility & Zero-Friction UI
-Zero-Friction Ingestion: Supports instant clipboard paste (Ctrl+V) and file drop, avoiding browser camera initialization delays and permission blockers in high-stress scenarios.
+The interface also supports image upload/paste, optional browser speech recognition, and speech synthesis. These browser capabilities depend on browser support and user permissions.
 
-Native Multilingual Voice Engine: Integrated with the native Web Speech API supporting automated ingest and Text-to-Speech (TTS) audio dispatch for:
+## Technology Stack
 
-मराठी (mr-IN)
+- Next.js App Router and React
+- TypeScript
+- Tailwind CSS
+- Google Gemini API via `@google/genai`
+- Browser Web Speech APIs
+- Vercel (live deployment)
 
-ಕನ್ನಡ (kn-IN)
+## Local Deployment Instructions
 
-हिंदी (hi-IN)
+Requirements: Node.js 20.9 or later and npm.
 
-English (en-US)
+1. Clone the repository and enter its directory:
 
-6. 🤖 Autonomous & Beyond Chatbots
-Eliminates chit-chat, conversational filler, and disclaimers.
+   ```bash
+   git clone https://github.com/hajareakshata5-cell/rerro-ai.git
+   cd rerro-ai
+   ```
 
-Yields immediate, triaged operational assets:
+2. Install dependencies:
 
-Categorized Priority Level (CRITICAL, HIGH, MEDIUM, LOW)
+   ```bash
+   npm install
+   ```
 
-Tri-Card Domain Directives (Tactical Intervention, Risk Mitigation, Resource Allocation)
+3. Create `.env.local` in the project root and add a Gemini API key:
 
-Step-by-step Execution Plan (Imperative field commands for operators)
+   ```text
+   GEMINI_API_KEY=your_gemini_api_key
+   ```
 
-🛠️ Tech Stack
-Framework: Next.js (App Router, Turbopack)
+   Keep this file private; it is excluded by `.gitignore`.
 
-Language: TypeScript
+4. Start the development server and open `http://localhost:3000`:
 
-Styling: Tailwind CSS
+   ```bash
+   npm run dev
+   ```
 
-AI Engine: Google Gemini 3.8 Flash (@google/genai)
+5. Run checks:
 
-Speech Engine: Web Speech API (Synthesis & Recognition)
+   ```bash
+   npm test
+   npm run build
+   ```
 
-Hosting: Vercel Global Edge Network
+The automated tests use deterministic fixtures and do not require a live API key. Live incident analysis does require a valid Gemini API key.
 
-🚀 Quick Start & Verification
-Clone repository:
+## How It Works
 
-Bash
-git clone [https://github.com/hajareakshata5-cell/rerro-ai.git](https://github.com/hajareakshata5-cell/rerro-ai.git)
-cd rerro-ai
-Install dependencies:
+1. An operator describes an industrial safety incident and may attach a photo.
+2. RERRO validates and sends the input to the server-side analysis route.
+3. The route returns a typed triage response or a deterministic fallback.
+4. The operator reviews the information and follows established site procedures; the UI can read the response aloud.
 
-Bash
-npm install
-Run automated tests:
+## Sample Inputs & Expected Outputs
 
-Bash
-npm test
-Run development server:
+**Input:** Marathi description: “बॉयलर युनिट ३ मधील स्टीम पाईपमधून गळती होत आहे आणि जवळ कर्मचारी आहेत.” Attach an authorized boiler-area photo if available.
 
-Bash
-npm run dev
+**Expected structured output (illustrative):**
+
+```json
+{
+  "languageCode": "mr-IN",
+  "title": "बॉयलर युनिट ३ मधील स्टीम गळती",
+  "overview": "स्टीम गळती आणि जवळ कर्मचारी असल्याचे नोंदवले आहे. सुरक्षित अंतरावर जा आणि मंजूर साइट प्रतिसाद योजना सक्रिय करा.",
+  "priorityLevel": "CRITICAL",
+  "cards": [
+    {
+      "heading": "तत्काळ कृती",
+      "detail": "कर्मचाऱ्यांना सुरक्षित ठिकाणी हलवा आणि साइटच्या आपत्कालीन प्रतिसाद प्रक्रियेचे पालन करा.",
+      "action": "साइट प्रतिसाद योजना सक्रिय करा"
+    },
+    {
+      "heading": "PPE आणि ऊर्जा नियंत्रण",
+      "detail": "साइट-निर्धारित PPE वापरा. LOTO किंवा सुरक्षा इंटरलॉक बायपास करू नका; नियंत्रण फक्त अधिकृत पात्र कर्मचाऱ्यांनी मंजूर प्रक्रियेनुसार करावे.",
+      "action": "अधिकृत सुरक्षा प्रक्रियेचे पालन करा"
+    },
+    {
+      "heading": "वाढीव प्रतिसाद",
+      "detail": "साइट घटना समन्वयकाला कळवा आणि आवश्यक असल्यास पात्र आपत्कालीन मदत मागवा.",
+      "action": "समन्वयकाला कळवा"
+    }
+  ],
+  "executionPlan": [
+    "पायरी १: कर्मचाऱ्यांना धोक्याच्या क्षेत्रापासून सुरक्षित अंतरावर हलवा.",
+    "पायरी २: साइटची मंजूर आपत्कालीन प्रतिसाद योजना पाळा आणि अधिकृत समन्वयकाला कळवा.",
+    "पायरी ३: आवश्यक असल्यास पात्र आपत्कालीन सेवांशी संपर्क साधा."
+  ]
+}
+```
+
+This example demonstrates the response shape and severity rubric; actual analysis depends on the submitted incident details and image.
+
+## Verification & Security Evidence
+
+- `npm test` exercises schema validation, mocked successful responses in Marathi, Hindi, Kannada, and English, localized fallbacks, timeout/model fallback, invalid inputs, image forwarding, and unsafe PPE/LOTO output rejection.
+- Production Content Security Policy uses a fresh per-request nonce and does not allow `'unsafe-inline'` in `script-src`.
+- Unsafe generated PPE/LOTO guidance is rejected and replaced with the deterministic fallback in the requested language.
+- The source footprint is < 0.40 MiB (~0.37 MiB), excluding ignored `node_modules` and `.next` build output; it is below the 10 MB submission limit.
+- A warmed local language-switch render measured ~248 ms (<1 second); a local development page reload took ~3.7 seconds, so the interaction measurement is not a cold-load or production benchmark. The page uses dynamic server rendering for per-request nonce CSP rather than static CDN page caching; Gemini calls use an 8-second per-model and 15-second total budget with Flash-Lite and low thinking.
+- Run `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build`, and `git diff --check` to verify the current checkout.
+
+## Live Application Link
+
+https://rerro-ai.vercel.app
+
+## Assumptions & Limitations
+
+- This is a hackathon decision-support prototype, not a certified safety system or an emergency dispatch service.
+- AI output can be inaccurate or incomplete. Operators must verify it and follow approved site procedures and local emergency guidance.
+- Live AI analysis requires a configured Gemini API key and network access. The fallback is available when analysis is unavailable.
+- Browser speech recognition and synthesis vary by browser, language, and permission settings.
+- Uploaded images are sent to the configured AI provider for analysis; do not submit sensitive images unless authorized.
+- The main app page uses dynamic rendering for per-request nonce-based CSP, so it is not statically generated or served from default CDN page caching.

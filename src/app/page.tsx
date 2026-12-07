@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import NextImage from "next/image";
 import {
   ShieldAlert,
   Send,
@@ -20,20 +21,35 @@ import {
   Sparkles,
   Globe2,
 } from "lucide-react";
+import { createFallbackAnalysis } from "@/lib/fallback-analysis";
+import {
+  detectLanguageCode,
+  parseIncidentAnalysis,
+  type IncidentAnalysis,
+} from "@/lib/incident-schema";
 
-interface ActionCard {
-  heading: string;
-  detail: string;
-  action: string;
+interface SpeechRecognitionResultEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
 }
 
-interface AnalysisResult {
-  title: string;
-  overview: string;
-  priorityLevel: string;
-  cards: ActionCard[];
-  executionPlan: string[];
-  languageCode?: string;
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+  start(): void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+declare global {
+  interface Window {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  }
 }
 
 // Background Automatic Image Compression Helper (< 200 KB instant optimization)
@@ -79,7 +95,8 @@ export default function Home() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [usedVoiceInput, setUsedVoiceInput] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [data, setData] = useState<AnalysisResult | null>(null);
+  const [data, setData] = useState<IncidentAnalysis | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [simulationLogs, setSimulationLogs] = useState<string[]>([]);
   const [isSimulating, setIsSimulating] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -98,11 +115,11 @@ export default function Home() {
   ] as const;
 
   const placeholders: Record<string, string> = {
-    auto: "कोणत्याही भाषेत विचारा / Ask in any language / किसी भी भाषा में पूछें (Ctrl+V)...",
-    mr: "कोणत्याही भाषेत विचारा (मराठी, हिंदी, कन्नड, इंग्रजी) किंवा Ctrl+V ने फोटो पेस्ट करा...",
-    hi: "किसी भी भाषा में पूछें (हिंदी, मराठी, कन्नड़, अंग्रेजी) या Ctrl+V से फोटो पेस्ट करें...",
-    kn: "ಯಾವುದೇ ಭಾಷೆಯಲ್ಲಿ ಕೇಳಿ (ಕನ್ನಡ, ಮರಾಠಿ, ಹಿಂದಿ, ಇಂಗ್ಲಿಷ್) ಅಥವಾ Ctrl+V ಬಳಸಿ ಫೋಟೋ ಪೇಸ್ಟ್ ಮಾಡಿ...",
-    en: "Ask in any language (English, Marathi, Kannada, Hindi) or paste photo using Ctrl+V...",
+    auto: "कोणत्याही भाषेत औद्योगिक घटनेचे वर्णन करा / Describe an industrial incident in any language...",
+    mr: "औद्योगिक घटनेचे वर्णन करा किंवा Ctrl+V ने संबंधित फोटो पेस्ट करा...",
+    hi: "औद्योगिक घटना का वर्णन करें या Ctrl+V से संबंधित फोटो पेस्ट करें...",
+    kn: "ಕೈಗಾರಿಕಾ ಘಟನೆಯನ್ನು ವಿವರಿಸಿ ಅಥವಾ Ctrl+V ಬಳಸಿ ಸಂಬಂಧಿತ ಫೋಟೋ ಅಂಟಿಸಿ...",
+    en: "Describe an industrial safety incident or paste a related photo with Ctrl+V...",
   };
 
   // Ctrl + V Paste Image with Auto-Compression
@@ -131,8 +148,7 @@ export default function Home() {
   // Voice Input with Dynamic Language Sync
   const toggleListening = () => {
     const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
+      window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
       alert(
@@ -160,14 +176,15 @@ export default function Home() {
       recognition.onend = () => setIsRecording(false);
       recognition.onerror = () => setIsRecording(false);
 
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
         setPrompt((prev) => (prev ? `${prev} ${transcript}` : transcript));
         setUsedVoiceInput(true);
       };
 
       recognition.start();
-    } catch {
+    } catch (error: unknown) {
+      console.error("Speech recognition could not start:", error);
       setIsRecording(false);
     }
   };
@@ -229,9 +246,20 @@ export default function Home() {
   const handleAnalyze = async () => {
     if (!prompt.trim() && !imagePreview) return;
     setLoading(true);
+    setErrorMessage(null);
     setSimulationLogs([]);
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setIsSpeaking(false);
+    const selectedLanguageCodes = {
+      mr: "mr-IN",
+      en: "en-US",
+      kn: "kn-IN",
+      hi: "hi-IN",
+    } as const;
+    const requestedLanguageCode =
+      selectedLang === "auto"
+        ? detectLanguageCode(prompt)
+        : selectedLanguageCodes[selectedLang];
 
     // Explicit language directive jar auto nasel tar
     let finalPrompt = prompt;
@@ -251,18 +279,44 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: finalPrompt,
-          image: imagePreview,
+          image: imagePreview ?? "",
+          languageCode: requestedLanguageCode,
         }),
       });
 
-      const json = await res.json();
-      setData(json);
-
-      if (json?.overview && usedVoiceInput) {
-        speakText(`${json.title}. ${json.overview}`, json.languageCode);
+      let json: unknown;
+      try {
+        json = await res.json();
+      } catch {
+        throw new Error("The incident analysis API returned invalid JSON.");
       }
-    } catch (err) {
-      console.error("Client fetch error:", err);
+      if (!res.ok) {
+        const apiError =
+          typeof json === "object" &&
+          json !== null &&
+          "error" in json &&
+          typeof json.error === "string"
+            ? json.error
+            : `Request failed with status ${res.status}.`;
+        throw new Error(apiError);
+      }
+      const analysis = parseIncidentAnalysis(json);
+      if (!analysis) {
+        throw new Error("The incident analysis response did not match the schema.");
+      }
+      setData(analysis);
+
+      if (usedVoiceInput) {
+        speakText(
+          `${analysis.title}. ${analysis.overview}`,
+          analysis.languageCode,
+        );
+      }
+    } catch (error: unknown) {
+      console.error("Client fetch error:", error);
+      const fallback = createFallbackAnalysis(requestedLanguageCode);
+      setData(fallback);
+      setErrorMessage(fallback.overview);
     } finally {
       setLoading(false);
       setUsedVoiceInput(false);
@@ -282,7 +336,7 @@ export default function Home() {
             setTimeout(() => {
               setSimulationLogs((prev) => [
                 ...prev,
-                "✓ Autonomous Sequence Verified.",
+                "✓ Industrial response plan preview complete.",
               ]);
               setIsSimulating(false);
             }, 400);
@@ -294,11 +348,14 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-cyan-500/30">
+    <main
+      aria-label="RERRO industrial safety response"
+      className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-cyan-500/30"
+    >
       <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-50">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-gradient-to-tr from-cyan-600 to-blue-500 rounded-lg shadow-md shadow-cyan-500/20">
-            <ShieldAlert className="w-6 h-6 text-white" />
+            <ShieldAlert aria-hidden="true" className="w-6 h-6 text-white" />
           </div>
           <div>
             <h1 className="font-bold text-lg tracking-wide text-white flex items-center gap-2">
@@ -308,43 +365,60 @@ export default function Home() {
               </span>
             </h1>
             <p className="text-xs text-slate-400">
-              Universal Auto-Language Action Orchestrator
+              Industrial Safety &amp; Emergency Response
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full text-cyan-400">
-          <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
-          <span>Zero-Config Multilingual Auto-Sync</span>
+          <Sparkles
+            aria-hidden="true"
+            className="w-3.5 h-3.5 text-cyan-400 animate-spin"
+          />
+          <span>Multilingual Industrial Incident Analysis</span>
         </div>
       </header>
 
       <div className="max-w-6xl w-full mx-auto px-4 py-8 flex flex-col gap-8 flex-1">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-xl backdrop-blur">
+        <section
+          aria-labelledby="incident-input-heading"
+          className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-xl backdrop-blur"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <label className="text-sm font-semibold text-slate-300 flex items-center gap-2">
-                <Zap className="w-4 h-4 text-cyan-400" />
-                Universal Field Ingestion Console
-              </label>
-              <p className="text-xs text-slate-400 mt-1 flex items-center gap-2">
+              <h2
+                id="incident-input-heading"
+                className="text-sm font-semibold text-slate-300 flex items-center gap-2"
+              >
+                <Zap aria-hidden="true" className="w-4 h-4 text-cyan-400" />
+                Industrial Safety Incident Report
+              </h2>
+              <p
+                id="incident-input-help"
+                className="text-xs text-slate-400 mt-1 flex items-center gap-2"
+              >
                 <span>
-                  Konthyahi bhashet bola kiva liha. System swataha bhasha
-                  oḷkhel.
+                  औद्योगिक घटनेचे वर्णन करा. RERRO संरचित सुरक्षा प्रतिसाद तयार
+                  करेल.
                 </span>
                 <span className="bg-slate-800 text-cyan-300 px-2 py-0.5 rounded border border-slate-700 text-[10px] flex items-center gap-1">
-                  <ClipboardPaste className="w-3 h-3" /> Ctrl+V Image Active
+                  <ClipboardPaste aria-hidden="true" className="w-3 h-3" />{" "}
+                  Ctrl+V Image Active
                 </span>
               </p>
             </div>
 
             {/* Dynamic Multilingual Override Pills */}
             <div className="flex items-center gap-1.5 bg-slate-950/80 p-1.5 rounded-xl border border-slate-800 self-start sm:self-auto">
-              <Globe2 className="w-3.5 h-3.5 text-cyan-400 ml-1.5 mr-0.5 hidden md:block" />
+              <Globe2
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-cyan-400 ml-1.5 mr-0.5 hidden md:block"
+              />
               {languageOptions.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={selectedLang === opt.id}
                   onClick={() => setSelectedLang(opt.id)}
                   className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${
                     selectedLang === opt.id
@@ -358,7 +432,12 @@ export default function Home() {
             </div>
           </div>
 
+          <label htmlFor="incident-prompt" className="sr-only">
+            Describe the industrial safety incident
+          </label>
           <textarea
+            id="incident-prompt"
+            aria-describedby="incident-input-help"
             value={prompt}
             onChange={(e) => {
               setPrompt(e.target.value);
@@ -367,21 +446,26 @@ export default function Home() {
             onPaste={handlePaste}
             placeholder={placeholders[selectedLang] || placeholders.auto}
             rows={3}
-            className="w-full bg-slate-950/90 border border-slate-700/80 rounded-xl p-4 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 resize-none transition"
+            className="w-full bg-slate-950/90 border border-slate-700/80 rounded-xl p-4 text-sm text-slate-200 focus:ring-2 focus:ring-cyan-500/50 resize-none transition"
           />
 
           {imagePreview && (
             <div className="mt-3 relative inline-block">
-              <img
+              <NextImage
                 src={imagePreview}
-                alt="Uploaded frame"
+                alt="Uploaded industrial incident image"
+                width={112}
+                height={80}
+                unoptimized
                 className="w-28 h-20 object-cover rounded-lg border border-cyan-500 shadow-md"
               />
               <button
+                type="button"
+                aria-label="Remove uploaded incident image"
                 onClick={removeImage}
                 className="absolute -top-2 -right-2 bg-red-600 hover:bg-red-500 text-white rounded-full p-1 shadow"
               >
-                <X className="w-3 h-3" />
+                <X aria-hidden="true" className="w-3 h-3" />
               </button>
             </div>
           )}
@@ -398,9 +482,12 @@ export default function Home() {
                 }`}
               >
                 {isRecording ? (
-                  <MicOff className="w-4 h-4" />
+                  <MicOff aria-hidden="true" className="w-4 h-4" />
                 ) : (
-                  <Mic className="w-4 h-4 text-cyan-400" />
+                  <Mic
+                    aria-hidden="true"
+                    className="w-4 h-4 text-cyan-400"
+                  />
                 )}
                 {isRecording
                   ? `Listening (${languageOptions.find((l) => l.id === selectedLang)?.label})...`
@@ -410,6 +497,7 @@ export default function Home() {
               <input
                 type="file"
                 accept="image/*"
+                aria-label="Attach an industrial incident image"
                 ref={fileInputRef}
                 onChange={handleImageUpload}
                 className="hidden"
@@ -419,7 +507,10 @@ export default function Home() {
                 onClick={() => fileInputRef.current?.click()}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition"
               >
-                <ImageIcon className="w-4 h-4 text-blue-400" />
+                <ImageIcon
+                  aria-hidden="true"
+                  className="w-4 h-4 text-blue-400"
+                />
                 Attach Photo
               </button>
             </div>
@@ -427,25 +518,39 @@ export default function Home() {
             <button
               onClick={handleAnalyze}
               disabled={loading || (!prompt.trim() && !imagePreview)}
-              className="flex items-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-medium text-xs px-6 py-2.5 rounded-xl transition shadow-lg shadow-cyan-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 bg-gradient-to-r from-cyan-700 to-blue-700 hover:from-cyan-800 hover:to-blue-800 text-white font-medium text-xs px-6 py-2.5 rounded-xl transition shadow-lg shadow-cyan-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <>
-                  <Activity className="w-4 h-4 animate-spin" />
+                  <Activity
+                    aria-hidden="true"
+                    className="w-4 h-4 animate-spin"
+                  />
                   Analyzing Real-Time...
                 </>
               ) : (
                 <>
-                  <Send className="w-4 h-4" />
+                  <Send aria-hidden="true" className="w-4 h-4" />
                   Synthesize Action Grid
                 </>
               )}
             </button>
           </div>
-        </div>
+        </section>
+
+        {errorMessage && (
+          <p role="alert" aria-live="polite" className="text-sm text-amber-300">
+            {errorMessage}
+          </p>
+        )}
 
         {data && (
-          <div className="flex flex-col gap-6 animate-fadeIn">
+          <section
+            aria-label="Industrial incident analysis"
+            aria-live="polite"
+            lang={data.languageCode}
+            className="flex flex-col gap-6 animate-fadeIn"
+          >
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 relative overflow-hidden shadow-xl">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -463,9 +568,15 @@ export default function Home() {
                       className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-cyan-950/70 border border-cyan-700/60 text-cyan-300 hover:bg-cyan-900 transition"
                     >
                       {isSpeaking ? (
-                        <VolumeX className="w-3.5 h-3.5 text-red-400" />
+                        <VolumeX
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-red-400"
+                        />
                       ) : (
-                        <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+                        <Volume2
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-cyan-400"
+                        />
                       )}
                       {isSpeaking ? "Stop Voice" : "Voice Out (Speak)"}
                     </button>
@@ -478,13 +589,19 @@ export default function Home() {
                   </p>
                 </div>
                 <div className="hidden sm:flex items-center gap-2 bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-300">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className="w-4 h-4 text-emerald-400"
+                  />
                   Schema Verified
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <section
+              aria-label="Industrial incident response recommendations"
+              className="grid grid-cols-1 md:grid-cols-3 gap-5"
+            >
               {data.cards?.map((card, i) => (
                 <div
                   key={i}
@@ -492,7 +609,7 @@ export default function Home() {
                 >
                   <div>
                     <div className="flex items-center gap-2 text-cyan-400 mb-2">
-                      <Layers className="w-4 h-4" />
+                      <Layers aria-hidden="true" className="w-4 h-4" />
                       <h3 className="font-semibold text-sm text-slate-200">
                         {card.heading}
                       </h3>
@@ -510,36 +627,57 @@ export default function Home() {
                     }
                     className="w-full text-xs font-medium py-2 px-3 rounded-lg bg-slate-800 text-cyan-300 border border-slate-700 group-hover:border-cyan-600 transition flex items-center justify-center gap-1.5"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+                    <Volume2
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 text-cyan-400"
+                    />
                     {card.action}
                   </button>
                 </div>
               ))}
-            </div>
+            </section>
 
-            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+            <section
+              aria-labelledby="dispatch-runtime-heading"
+              className="bg-slate-950 border border-slate-800 rounded-2xl p-6 shadow-2xl"
+            >
               <div className="flex items-center justify-between border-b border-slate-800/80 pb-4 mb-4">
                 <div className="flex items-center gap-2">
-                  <Terminal className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-semibold text-slate-300 font-mono">
-                    AUTONOMOUS DISPATCH EXECUTION RUNTIME
-                  </span>
+                  <Terminal
+                    aria-hidden="true"
+                    className="w-4 h-4 text-emerald-400"
+                  />
+                  <h2
+                    id="dispatch-runtime-heading"
+                    className="text-xs font-semibold text-slate-300 font-mono"
+                  >
+                    INDUSTRIAL RESPONSE PLAN SIMULATION
+                  </h2>
                 </div>
                 <button
                   onClick={runSimulation}
                   disabled={isSimulating}
-                  className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium transition disabled:opacity-50"
+                  className="flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium transition disabled:opacity-50"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  {isSimulating ? "Dispatching..." : "Simulate Live Dispatch"}
+                  <Play
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 fill-current"
+                  />
+                  {isSimulating
+                    ? "Simulating..."
+                    : "Preview Response Plan"}
                 </button>
               </div>
 
-              <div className="bg-black/60 rounded-xl p-4 font-mono text-xs text-slate-300 min-h-[120px] flex flex-col justify-start gap-1.5 border border-slate-900">
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="false"
+                className="bg-black/60 rounded-xl p-4 font-mono text-xs text-slate-300 min-h-[120px] flex flex-col justify-start gap-1.5 border border-slate-900"
+              >
                 {simulationLogs.length === 0 ? (
-                  <span className="text-slate-600 italic">
-                    Ready for runtime execution. Click 'Simulate Live Dispatch'
-                    to run verified steps.
+                  <span className="text-slate-400 italic">
+                    Ready to preview the response plan steps.
                   </span>
                 ) : (
                   simulationLogs.map((log, idx) => (
@@ -553,8 +691,8 @@ export default function Home() {
                   ))
                 )}
               </div>
-            </div>
-          </div>
+            </section>
+          </section>
         )}
       </div>
     </main>

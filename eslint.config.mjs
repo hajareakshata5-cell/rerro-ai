@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    ".github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs",
   ]),
 ]);
 

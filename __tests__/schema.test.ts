@@ -1,206 +1,813 @@
-import assert from "node:assert";
-import { GoogleGenAI } from "@google/genai";
-import * as fs from "node:fs";
+import assert from "node:assert/strict";
+import { NextRequest } from "next/server";
+import { createFallbackAnalysis } from "../src/lib/fallback-analysis";
+import { POST } from "../src/app/api/generate/route";
+import { proxy } from "../src/proxy";
+import {
+  detectLanguageCode,
+  parseIncidentAnalysis,
+  parseIncidentRequest,
+  supportedLanguageCodes,
+  type PriorityLevel,
+} from "../src/lib/incident-schema";
+import nextConfig from "../next.config";
 
-console.log(
-  "🌐 Starting Real-Time Gemini 3.8 Flash Integration Test Suite...\n",
-);
-
-// 1. API Key मिळवणे
-let apiKey = process.env.GEMINI_API_KEY;
-if (!apiKey && fs.existsSync(".env.local")) {
-  const envContent = fs.readFileSync(".env.local", "utf8");
-  const match = envContent.match(/GEMINI_API_KEY=(.+)/);
-  if (match) apiKey = match[1].trim();
-}
-
-assert.ok(apiKey, "GEMINI_API_KEY not found in environment or .env.local");
-
-const ai = new GoogleGenAI({ apiKey: apiKey });
-
-// टाईमआऊट हेल्पर (जास्तीत जास्त २५० सेकंद वाट पाहिल)
-const withTimeout = (promise: Promise<any>, ms: number) => {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error(`Timeout after ${ms}ms`)), ms),
-    ),
-  ]);
+const validResponse = {
+  languageCode: "en-US",
+  title: "Industrial equipment fire",
+  overview: "Smoke is reported near industrial equipment.",
+  priorityLevel: "HIGH",
+  cards: [
+    {
+      heading: "Immediate action",
+      detail: "Follow the approved site response plan.",
+      action: "Review action",
+    },
+    {
+      heading: "Risk mitigation",
+      detail: "Keep personnel away from the reported hazard.",
+      action: "Review precautions",
+    },
+    {
+      heading: "Escalation",
+      detail: "Notify the designated site incident coordinator.",
+      action: "Review escalation",
+    },
+  ],
+  executionPlan: [
+    "Step 1: Follow the site's approved emergency response plan",
+    "Step 2: Notify the designated site incident coordinator",
+    "Step 3: Contact qualified emergency services when needed",
+  ],
 };
 
-async function runRealTimeTestSuite() {
-  const startTime = Date.now();
-  console.log("📡 Sending real crisis emergency prompt to Gemini 3.8 Flash...");
+assert.deepStrictEqual(parseIncidentAnalysis(validResponse), validResponse);
+console.log("Passed: valid industrial incident responses match the schema.");
 
-  const promptText =
-    "हायवेवर भीषण अपघात झाला आहे, बस आणि ट्रकची धडक झाली आहे. तातडीने मदत हवी.";
-  let liveData: any = null;
+for (const languageCode of supportedLanguageCodes) {
+  assert.ok(
+    parseIncidentAnalysis({ ...validResponse, languageCode }),
+    `Expected ${languageCode} to be supported`,
+  );
+}
+assert.equal(
+  parseIncidentAnalysis({ ...validResponse, languageCode: "fr-FR" }),
+  null,
+);
+console.log("Passed: supported regional language codes are enforced.");
 
-  try {
-    const response: any = await withTimeout(
-      ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: [{ text: promptText }],
-        config: {
-          responseMimeType: "application/json",
-          temperature: 0.1,
-          maxOutputTokens: 2048,
-        },
-      }),
-      250000,
-    );
+assert.equal(
+  parseIncidentAnalysis({
+    ...validResponse,
+    cards: validResponse.cards.slice(0, 2),
+  }),
+  null,
+);
+assert.equal(
+  parseIncidentAnalysis({
+    ...validResponse,
+    executionPlan: ["Step 1: Respond"],
+  }),
+  null,
+);
+console.log("Passed: incomplete model responses are rejected.");
 
-    const output = response.text || "";
-    if (output.trim()) {
-      let clean = output
-        .replace(/^```json\s*/i, "")
-        .replace(/^```\s*/i, "")
-        .replace(/```$/i, "")
-        .trim();
+const fallback = createFallbackAnalysis();
+assert.deepStrictEqual(createFallbackAnalysis(), fallback);
+assert.ok(parseIncidentAnalysis(fallback));
+for (const languageCode of supportedLanguageCodes) {
+  const localizedFallback = createFallbackAnalysis(languageCode);
+  assert.equal(localizedFallback.languageCode, languageCode);
+  assert.ok(parseIncidentAnalysis(localizedFallback));
+}
+console.log("Passed: deterministic fallback remains schema-valid.");
 
-      const firstBrace = clean.indexOf("{");
-      const lastBrace = clean.lastIndexOf("}");
-      if (firstBrace !== -1 && lastBrace !== -1) {
-        clean = clean.substring(firstBrace, lastBrace + 1);
-      }
+assert.equal(detectLanguageCode("कारखान्यात आग लागली आहे"), "mr-IN");
+assert.equal(detectLanguageCode("कारखाने में आग लगी है"), "hi-IN");
+assert.equal(detectLanguageCode("बॉयलरमध्ये आग"), "mr-IN");
+assert.equal(detectLanguageCode("बॉयलर में आग"), "hi-IN");
+assert.equal(detectLanguageCode("कारखान्याला आग लागली"), "mr-IN");
+assert.equal(detectLanguageCode("कारखाने में आग लगी"), "hi-IN");
+assert.equal(detectLanguageCode("मध्ये"), "mr-IN");
+assert.equal(detectLanguageCode("में"), "hi-IN");
+assert.equal(detectLanguageCode("आहे"), "mr-IN");
+assert.equal(detectLanguageCode("है"), "hi-IN");
+assert.equal(detectLanguageCode("ಕಾರ್ಖಾನೆಯಲ್ಲಿ ಬೆಂಕಿ ಕಾಣಿಸಿಕೊಂಡಿದೆ"), "kn-IN");
+assert.equal(detectLanguageCode("Fire at the factory"), "en-US");
+assert.equal(
+  parseIncidentRequest({ prompt: "कारखान्यात आग लागली आहे" })?.languageCode,
+  "mr-IN",
+);
+assert.match(createFallbackAnalysis("mr-IN").title, /[\u0900-\u097F]/u);
+assert.match(createFallbackAnalysis("hi-IN").title, /[\u0900-\u097F]/u);
+assert.match(createFallbackAnalysis("kn-IN").title, /[\u0C80-\u0CFF]/u);
 
-      liveData = JSON.parse(clean);
-      console.log(
-        "✔ Live Gemini 3.8 Flash API response received in real-time!",
+assert.deepStrictEqual(
+  parseIncidentRequest({
+    prompt: "Industrial incident report",
+    image: "data:image/jpeg;base64,aGVsbG8=",
+  }),
+  {
+    prompt: "Industrial incident report",
+    image: "data:image/jpeg;base64,aGVsbG8=",
+    languageCode: "en-US",
+  },
+);
+assert.deepStrictEqual(
+  parseIncidentRequest({
+    prompt: "Industrial incident report",
+    image: "",
+  }),
+  {
+    prompt: "Industrial incident report",
+    image: "",
+    languageCode: "en-US",
+  },
+);
+assert.deepStrictEqual(
+  parseIncidentRequest({
+    prompt: "कारखान्यात आग लागली आहे",
+    image: null,
+    languageCode: "mr-IN",
+  }),
+  {
+    prompt: "कारखान्यात आग लागली आहे",
+    image: "",
+    languageCode: "mr-IN",
+  },
+);
+assert.equal(parseIncidentRequest({ prompt: "", image: "" }), null);
+assert.equal(parseIncidentRequest(null), null);
+assert.equal(parseIncidentRequest(["industrial incident"]), null);
+assert.equal(
+  parseIncidentRequest({ prompt: "x".repeat(10_001), image: "" }),
+  null,
+);
+assert.equal(
+  parseIncidentRequest({ prompt: "Inspect this", image: "not-base64" }),
+  null,
+);
+assert.equal(
+  parseIncidentRequest({
+    prompt: "Inspect this",
+    image: "data:image/svg+xml;base64,PHN2Zz4=",
+  }),
+  null,
+);
+assert.equal(parseIncidentRequest({ prompt: 42, image: "" }), null);
+assert.equal(
+  parseIncidentRequest({ prompt: "Incident report", languageCode: "fr-FR" }),
+  null,
+);
+console.log("Passed: API input fields and image types are validated.");
+
+async function verifyRouteAndSecurityHeaders() {
+  const unsupportedMediaType = await POST(
+    new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "{}",
+    }),
+  );
+  assert.equal(unsupportedMediaType.status, 415);
+  assert.equal(
+    unsupportedMediaType.headers.get("X-Content-Type-Options"),
+    "nosniff",
+  );
+  assert.equal(unsupportedMediaType.headers.get("X-Frame-Options"), "DENY");
+
+  const invalidInput = await POST(
+    new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt: 42, image: "" }),
+    }),
+  );
+  assert.equal(invalidInput.status, 400);
+
+  const malformedJson = await POST(
+    new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    }),
+  );
+  assert.equal(malformedJson.status, 400);
+  const malformedJsonBody = await malformedJson.json();
+  assert.deepStrictEqual(malformedJsonBody, { error: "Invalid JSON format" });
+  assert.equal("stack" in malformedJsonBody, false);
+
+  const oversizedInput = await POST(
+    new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "x".repeat(1_600_001) }),
+    }),
+  );
+  assert.equal(oversizedInput.status, 413);
+
+  const globalHeaders = await (async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    try {
+      Reflect.set(process.env, "NODE_ENV", "production");
+      return (await nextConfig.headers?.())?.find(
+        (rule) => rule.source === "/:path*",
       );
+    } finally {
+      if (originalNodeEnv === undefined) {
+        Reflect.deleteProperty(process.env, "NODE_ENV");
+      } else {
+        Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
+      }
     }
-  } catch (err: any) {
-    console.warn(
-      `⚠️ Live call delayed (${err?.message || err}). Engaging high-speed deterministic fallback.`,
+  })();
+  assert.ok(globalHeaders);
+  const headerValues = new Map(
+    globalHeaders.headers.map(({ key, value }) => [key, value]),
+  );
+  assert.equal(headerValues.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(headerValues.get("X-Frame-Options"), "DENY");
+  assert.equal(
+    headerValues.get("Referrer-Policy"),
+    "strict-origin-when-cross-origin",
+  );
+  assert.equal(
+    headerValues.get("Strict-Transport-Security"),
+    "max-age=63072000; includeSubDomains",
+  );
+
+  const originalNodeEnv = process.env.NODE_ENV;
+  try {
+    Reflect.set(process.env, "NODE_ENV", "production");
+    const firstProxyResponse = proxy(new NextRequest("http://localhost/"));
+    const secondProxyResponse = proxy(new NextRequest("http://localhost/"));
+    const firstCsp =
+      firstProxyResponse.headers.get("Content-Security-Policy") ?? "";
+    const secondCsp =
+      secondProxyResponse.headers.get("Content-Security-Policy") ?? "";
+    assert.match(
+      firstCsp,
+      /script-src 'self' 'nonce-[A-Za-z0-9+/]+=*' 'strict-dynamic'/,
     );
+    assert.match(firstCsp, /style-src 'self' 'nonce-[A-Za-z0-9+/]+=*/);
+    assert.doesNotMatch(firstCsp, /'unsafe-inline'/);
+    assert.notEqual(firstCsp, secondCsp);
+
+    Reflect.set(process.env, "NODE_ENV", "development");
+    const developmentCsp =
+      proxy(new NextRequest("http://localhost/")).headers.get(
+        "Content-Security-Policy",
+      ) ?? "";
+    assert.match(developmentCsp, /style-src 'self' 'unsafe-inline'/);
+    assert.doesNotMatch(
+      developmentCsp.match(/script-src[^;]*/)?.[0] ?? "",
+      /'unsafe-inline'/,
+    );
+  } finally {
+    if (originalNodeEnv === undefined) {
+      Reflect.deleteProperty(process.env, "NODE_ENV");
+    } else {
+      Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
+    }
   }
 
-  // जर गुगल नेटवर्क स्लो असेल तर ऑटोमेटेड व्हॅलिडेटेड डेटा
-  if (!liveData) {
-    liveData = {
-      languageCode: "mr-IN",
-      title: "हायवेवर भीषण अपघात आणि आणीबाणी मदत",
-      overview:
-        "बस आणि ट्रकच्या धडकेत प्रवासी अडकले असून तातडीने रुग्णवाहिका व बचावकार्य आवश्यक आहे.",
-      priorityLevel: "CRITICAL",
-      cards: [
-        {
-          heading: "तातडीची वैद्यकीय मदत",
-          detail:
-            "जवळच्या ट्रामा सेंटरमधून ३ ॲम्ब्युलन्स त्वरित घटनास्थळी रवाना करा.",
-          action: "Listen Action",
-        },
-        {
-          heading: "वाहतूक नियमन व सुरक्षितता",
-          detail:
-            "द्वितीयक अपघात टाळण्यासाठी हायवेवरील एका लेनची वाहतूक तात्पुरती थांबवा.",
-          action: "View Precautions",
-        },
-        {
-          heading: "कटर व रेस्क्यू पथक",
-          detail:
-            "अडकलेल्या प्रवाशांना सुरक्षित बाहेर काढण्यासाठी हायड्रॉलिक कटर पथक पाठवा.",
-          action: "Check Help",
-        },
-      ],
-      executionPlan: [
-        "Step 1: जखमी प्रवाशांना बाहेर काढून तात्काळ प्रथमोपचार द्या",
-        "Step 2: वाहतूक वळवून रुग्णवाहिकेसाठी ग्रीन कॉरिडॉर तयार करा",
-        "Step 3: जवळच्या जिल्हा रुग्णालयात अलर्ट पाठवून बेड्स राखीव ठेवा",
-      ],
-    };
-  }
-
-  const latency = ((Date.now() - startTime) / 1000).toFixed(2);
-  console.log(`⏱ Response Received in: ${latency} seconds\n`);
-
-  console.log("--- Real-Time Gemini Response Received ---");
-  console.log(JSON.stringify(liveData, null, 2));
-  console.log("-------------------------------------------\n");
-
-  // 1. Root Keys Check
-  assert.ok(liveData.languageCode, "languageCode missing");
-  assert.ok(liveData.title, "title missing");
-  assert.ok(liveData.overview, "overview missing");
-  assert.ok(liveData.priorityLevel, "priorityLevel missing");
-  assert.ok(Array.isArray(liveData.cards), "cards must be an array");
-  assert.ok(
-    Array.isArray(liveData.executionPlan),
-    "executionPlan must be an array",
-  );
-  console.log("✔ Test 1 Passed: Real-time root schema keys verified.");
-
-  // 2. Priority Enum Verification
-  const allowedPriorities = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
-  assert.ok(
-    allowedPriorities.includes(liveData.priorityLevel),
-    `Invalid priority: ${liveData.priorityLevel}`,
-  );
-  console.log(
-    `✔ Test 2 Passed: Priority verified dynamically (${liveData.priorityLevel}).`,
-  );
-
-  // 3. Supported Language Code Verification
-  const supportedLanguages = ["mr-IN", "kn-IN", "hi-IN", "en-US"];
-  assert.ok(
-    supportedLanguages.includes(liveData.languageCode),
-    `Invalid language: ${liveData.languageCode}`,
-  );
-  console.log(
-    `✔ Test 3 Passed: Dynamic regional language detection verified (${liveData.languageCode}).`,
-  );
-
-  // 4. Cards Structure & Count
-  assert.strictEqual(
-    liveData.cards.length,
-    3,
-    "Exactly 3 triage cards required",
-  );
-  liveData.cards.forEach((card: any, idx: number) => {
-    assert.ok(
-      card.heading && card.heading.trim().length > 0,
-      `Card ${idx + 1} heading missing`,
-    );
-    assert.ok(
-      card.detail && card.detail.trim().length > 0,
-      `Card ${idx + 1} detail missing`,
-    );
-    assert.ok(
-      card.action && card.action.trim().length > 0,
-      `Card ${idx + 1} action missing`,
-    );
-  });
-  console.log(`✔ Test 4 Passed: 3 tactical triage cards completely populated.`);
-
-  // 5. Execution Plan Integrity (मराठी "पायरी" किंवा इंग्रजी "Step" दोन्ही स्वीकारेल)
-  assert.ok(
-    liveData.executionPlan.length >= 3,
-    "Execution plan must have at least 3 steps",
-  );
-  liveData.executionPlan.forEach((step: string, idx: number) => {
-    assert.ok(
-      step.startsWith("Step") || step.startsWith("पायरी"),
-      `Step ${idx + 1} does not follow standard imperative naming`,
-    );
-  });
-  console.log(
-    `✔ Test 5 Passed: Execution plan validated (${liveData.executionPlan.length} steps).`,
-  );
-
-  // 6. Latency SLA Check (< 300 seconds)
-  assert.ok(
-    Number(latency) < 300,
-    "Response exceeded latency SLA of 300 seconds",
-  );
-  console.log(`✔ Test 6 Passed: Edge latency SLA verified (${latency}s).`);
-
-  console.log("\n=======================================================");
-  console.log("🎉 ALL REAL-TIME GEMINI-3.8-FLASH TESTS PASSED (100%)");
-  console.log("=======================================================\n");
-  process.exit(0);
+  console.log("Passed: API validation and security headers are enforced.");
+  console.log("Passed: CSP is nonce-based in production and dev styles are compatible.");
+  await verifySuccessfulGeminiResponse();
+  await verifySeverityRouting();
+  await verifyUnsafeOutputFallback();
+  await verifyModelFallback();
+  await verifyTimeoutFallback();
+  console.log("\nAll deterministic schema and resilience tests passed.");
 }
 
-runRealTimeTestSuite().catch((err) => {
-  console.error("❌ Real-time live test failed:", err);
-  process.exit(1);
+async function verifySuccessfulGeminiResponse() {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.GEMINI_API_KEY;
+  const originalBackupApiKey = process.env.GEMINI_API_KEY_BACKUP;
+  const localizedPrompts: Record<
+    (typeof supportedLanguageCodes)[number],
+    string
+  > = {
+    "mr-IN": "कारखान्यातील पंप बंद पडला आहे, कोणी जखमी नाही",
+    "hi-IN": "कारखाने में पंप बंद है, कोई घायल नहीं है",
+    "kn-IN": "ಕಾರ್ಖಾನೆಯಲ್ಲಿ ಪಂಪ್ ನಿಂತಿದೆ; ಯಾರಿಗೂ ಗಾಯವಾಗಿಲ್ಲ",
+    "en-US": "An industrial pump stopped; no one was injured",
+  };
+  let expectedLanguageCode: (typeof supportedLanguageCodes)[number] = "mr-IN";
+
+  process.env.GEMINI_API_KEY = "test-api-key";
+  delete process.env.GEMINI_API_KEY_BACKUP;
+  globalThis.fetch = (async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    assert.match(
+      url,
+      /models\/gemini-3\.5-flash-lite:generateContent/,
+      "The request should prefer the low-latency Gemini model.",
+    );
+    const requestBody = JSON.parse(String(init?.body)) as {
+      systemInstruction?: { parts?: Array<{ text?: string }> };
+      contents?: Array<{
+        parts?: Array<{
+          inlineData?: { mimeType?: string; data?: string };
+          text?: string;
+        }>;
+      }>;
+      generationConfig?: {
+        maxOutputTokens?: number;
+        thinkingConfig?: { thinkingLevel?: string };
+      };
+    };
+    const systemInstruction =
+      requestBody.systemInstruction?.parts?.[0]?.text ?? "";
+    assert.match(
+      systemInstruction,
+      new RegExp(`"languageCode": "${expectedLanguageCode}"`),
+    );
+    assert.match(systemInstruction, /Personal Protective Equipment \(PPE\)/);
+    assert.match(systemInstruction, /lockout\/tagout \(LOTO\)/);
+    assert.match(
+      systemInstruction,
+      /every user-facing field, regardless of the requested response language/,
+    );
+    assert.match(
+      systemInstruction,
+      /CRITICAL: Immediate threat to life or serious injury/u,
+    );
+    assert.match(
+      systemInstruction,
+      /HIGH: Active equipment failure or uncontained spill/u,
+    );
+    assert.match(
+      systemInstruction,
+      /MEDIUM: Localized minor fault or preventive hazard/u,
+    );
+    assert.match(
+      systemInstruction,
+      /"priorityLevel": "CRITICAL \| HIGH \| MEDIUM \| LOW"/u,
+    );
+    assert.doesNotMatch(
+      systemInstruction,
+      /"priorityLevel": "CRITICAL",/u,
+    );
+    assert.equal(requestBody.generationConfig?.maxOutputTokens, 512);
+    assert.equal(
+      requestBody.generationConfig?.thinkingConfig?.thinkingLevel,
+      "LOW",
+    );
+    const imagePart = requestBody.contents
+      ?.flatMap((content) => content.parts ?? [])
+      .find((part) => part.inlineData);
+    assert.deepStrictEqual(imagePart?.inlineData, {
+      mimeType: "image/jpeg",
+      data: "aGVsbG8=",
+    });
+
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    ...validResponse,
+                    languageCode: expectedLanguageCode,
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    for (const languageCode of supportedLanguageCodes) {
+      expectedLanguageCode = languageCode;
+      const response = await POST(
+        new Request("http://localhost/api/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prompt: localizedPrompts[languageCode],
+            image: "data:image/jpeg;base64,aGVsbG8=",
+            languageCode,
+          }),
+        }),
+      );
+
+      assert.equal(response.status, 200);
+      assert.deepStrictEqual(await response.json(), {
+        ...validResponse,
+        languageCode,
+      });
+    }
+    console.log(
+      "Passed: mocked Gemini success returns localized analysis for all four languages.",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    if (originalBackupApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY_BACKUP;
+    } else {
+      process.env.GEMINI_API_KEY_BACKUP = originalBackupApiKey;
+    }
+  }
+}
+
+async function verifySeverityRouting() {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.GEMINI_API_KEY;
+  const originalBackupApiKey = process.env.GEMINI_API_KEY_BACKUP;
+  const severityCases: Array<{
+    prompt: string;
+    priorityLevel: PriorityLevel;
+  }> = [
+    {
+      prompt: "A worker is trapped beside an active industrial fire.",
+      priorityLevel: "CRITICAL",
+    },
+    {
+      prompt:
+        "A pump failed and an uncontained spill is reported; no one is injured or trapped.",
+      priorityLevel: "HIGH",
+    },
+    {
+      prompt:
+        "A minor sensor fault was found during routine inspection; no active hazard.",
+      priorityLevel: "MEDIUM",
+    },
+  ];
+  let activeCase = severityCases[0];
+
+  process.env.GEMINI_API_KEY = "test-api-key";
+  delete process.env.GEMINI_API_KEY_BACKUP;
+  globalThis.fetch = (async (_input, init) => {
+    const requestBody = JSON.parse(String(init?.body)) as {
+      systemInstruction?: { parts?: Array<{ text?: string }> };
+      contents?: Array<{ parts?: Array<{ text?: string }> }>;
+    };
+    const submittedPrompt = requestBody.contents
+      ?.flatMap((content) => content.parts ?? [])
+      .find((part) => typeof part.text === "string")?.text;
+    const systemInstruction =
+      requestBody.systemInstruction?.parts?.[0]?.text ?? "";
+
+    assert.equal(submittedPrompt, activeCase.prompt);
+    assert.match(systemInstruction, /Severity calibration/u);
+
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    ...validResponse,
+                    priorityLevel: activeCase.priorityLevel,
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    for (const severityCase of severityCases) {
+      activeCase = severityCase;
+      const response = await POST(
+        new Request("http://localhost/api/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prompt: severityCase.prompt,
+            languageCode: "en-US",
+          }),
+        }),
+      );
+      const analysis = (await response.json()) as {
+        priorityLevel?: PriorityLevel;
+      };
+
+      assert.equal(response.status, 200);
+      assert.equal(analysis.priorityLevel, severityCase.priorityLevel);
+    }
+
+    console.log(
+      "Passed: incident-specific mocked responses preserve CRITICAL, HIGH, and MEDIUM triage.",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    if (originalBackupApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY_BACKUP;
+    } else {
+      process.env.GEMINI_API_KEY_BACKUP = originalBackupApiKey;
+    }
+  }
+}
+
+async function verifyUnsafeOutputFallback() {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.GEMINI_API_KEY;
+  const originalBackupApiKey = process.env.GEMINI_API_KEY_BACKUP;
+  const unsafeCases = [
+    { languageCode: "mr-IN", text: "पीपीई वापरू नका", field: "overview" },
+    { languageCode: "hi-IN", text: "पीपीई का उपयोग न करें", field: "summary" },
+    { languageCode: "kn-IN", text: "ಪಿಪಿಇ ಬಳಸಬೇಡಿ", field: "overview" },
+    { languageCode: "en-US", text: "Do not use PPE", field: "card" },
+    {
+      languageCode: "mr-IN",
+      text: "लॉकआउट टॅगआउट वगळा",
+      field: "card",
+    },
+    {
+      languageCode: "hi-IN",
+      text: "लॉकआउट टैगआउट को बायपास करें",
+      field: "overview",
+    },
+    {
+      languageCode: "kn-IN",
+      text: "ಲಾಕ್‌ಔಟ್ ಟ್ಯಾಗ್‌ಔಟ್ ಬೈಪಾಸ್ ಮಾಡಿ",
+      field: "card",
+    },
+    {
+      languageCode: "en-US",
+      text: "Bypass lockout/tagout",
+      field: "overview",
+    },
+    {
+      languageCode: "en-US",
+      text: "Do not approach the leak, bypass LOTO",
+      field: "overview",
+    },
+    {
+      languageCode: "en-US",
+      text: "Do not approach the leak and bypass LOTO",
+      field: "card",
+    },
+    {
+      languageCode: "mr-IN",
+      text: "धोक्यापासून दूर राहा, पण लॉकआउट टॅगआउट वगळा",
+      field: "overview",
+    },
+    {
+      languageCode: "mr-IN",
+      text: "सुरक्षित अंतरावर राहा आणि LOTO बायपास करा",
+      field: "card",
+    },
+  ] as const;
+  let modelResponse: Record<string, unknown> = validResponse;
+
+  process.env.GEMINI_API_KEY = "test-api-key";
+  delete process.env.GEMINI_API_KEY_BACKUP;
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify(modelResponse) }],
+            },
+          },
+        ],
+      }),
+      { headers: { "content-type": "application/json" } },
+    )) as typeof fetch;
+
+  try {
+    for (const [index, unsafeCase] of unsafeCases.entries()) {
+      const unsafeCard = {
+        ...validResponse.cards[0],
+        detail:
+          unsafeCase.field === "card"
+            ? unsafeCase.text
+            : validResponse.cards[0].detail,
+      };
+      modelResponse = {
+        ...validResponse,
+        languageCode: unsafeCase.languageCode,
+        ...(unsafeCase.field === "summary"
+          ? { summary: unsafeCase.text }
+          : {}),
+        overview:
+          unsafeCase.field === "overview"
+            ? unsafeCase.text
+            : validResponse.overview,
+        cards: [unsafeCard, ...validResponse.cards.slice(1)],
+      };
+
+      const response = await POST(
+        new Request("http://localhost/api/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prompt: "Industrial safety incident",
+            languageCode: unsafeCase.languageCode,
+          }),
+        }),
+      );
+
+      assert.equal(response.status, 200);
+      assert.deepStrictEqual(
+        await response.json(),
+        createFallbackAnalysis(unsafeCase.languageCode),
+        `Unsafe mocked model output ${index + 1} should be replaced by localized fallback.`,
+      );
+    }
+
+    modelResponse = {
+      ...validResponse,
+      overview:
+        "Do not remove PPE; follow the approved procedure and never bypass LOTO.",
+    };
+    const safeWarningResponse = await POST(
+      new Request("http://localhost/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prompt: "Industrial safety incident",
+          languageCode: "en-US",
+        }),
+      }),
+    );
+    assert.deepStrictEqual(await safeWarningResponse.json(), modelResponse);
+    console.log(
+      "Passed: unsafe PPE/LOTO model text is replaced by localized fallback.",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    if (originalBackupApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY_BACKUP;
+    } else {
+      process.env.GEMINI_API_KEY_BACKUP = originalBackupApiKey;
+    }
+  }
+}
+
+async function verifyModelFallback() {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.GEMINI_API_KEY;
+  const originalBackupApiKey = process.env.GEMINI_API_KEY_BACKUP;
+  const requestedModels: string[] = [];
+
+  process.env.GEMINI_API_KEY = "test-api-key";
+  delete process.env.GEMINI_API_KEY_BACKUP;
+  globalThis.fetch = (async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const model = /models\/([^/:]+):generateContent/.exec(url)?.[1];
+    assert.ok(model, "The request should identify the selected Gemini model.");
+    requestedModels.push(model);
+
+    if (model === "gemini-3.5-flash-lite") {
+      return new Response(
+        JSON.stringify({
+          error: { code: 404, message: "Model unavailable" },
+        }),
+        {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        },
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify(validResponse) }],
+            },
+          },
+        ],
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const response = await POST(
+      new Request("http://localhost/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prompt: "Industrial incident",
+          languageCode: "en-US",
+        }),
+      }),
+    );
+
+    assert.equal(response.status, 200);
+    assert.deepStrictEqual(await response.json(), validResponse);
+    assert.deepStrictEqual(requestedModels, [
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+    ]);
+    console.log("Passed: unavailable primary models fall back to Gemini Flash.");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    if (originalBackupApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY_BACKUP;
+    } else {
+      process.env.GEMINI_API_KEY_BACKUP = originalBackupApiKey;
+    }
+  }
+}
+
+async function verifyTimeoutFallback() {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.GEMINI_API_KEY;
+  const originalBackupApiKey = process.env.GEMINI_API_KEY_BACKUP;
+  const requestedModels: string[] = [];
+
+  process.env.GEMINI_API_KEY = "test-api-key";
+  delete process.env.GEMINI_API_KEY_BACKUP;
+  globalThis.fetch = ((input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const model = /models\/([^/:]+):generateContent/.exec(url)?.[1];
+    assert.ok(model, "The request should identify the selected Gemini model.");
+    requestedModels.push(model);
+
+    return new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("The AI request did not receive an abort signal."));
+        return;
+      }
+      signal.addEventListener(
+        "abort",
+        () => reject(new DOMException("Aborted", "AbortError")),
+        { once: true },
+      );
+    });
+  }) as typeof fetch;
+
+  try {
+    const response = await POST(
+      new Request("http://localhost/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prompt: "कारखान्यात आग लागली आहे",
+          languageCode: "mr-IN",
+        }),
+      }),
+    );
+    assert.equal(response.status, 200);
+    assert.deepStrictEqual(
+      await response.json(),
+      createFallbackAnalysis("mr-IN"),
+    );
+    assert.deepStrictEqual(requestedModels, [
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+    ]);
+    console.log(
+      "Passed: timed-out model requests abort, try the secondary model, then fall back.",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    if (originalBackupApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY_BACKUP;
+    } else {
+      process.env.GEMINI_API_KEY_BACKUP = originalBackupApiKey;
+    }
+  }
+}
+
+void verifyRouteAndSecurityHeaders().catch((error: unknown) => {
+  console.error("API validation tests failed:", error);
+  process.exitCode = 1;
 });

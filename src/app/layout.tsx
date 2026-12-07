@@ -1,28 +1,33 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RERRO — Autonomous Field Intelligence & Emergency Dispatch Grid",
+  title: "RERRO — Industrial Safety & Emergency Response",
   description:
-    "Beyond chatbots: Multimodal low-latency emergency dispatch and triage orchestrator powered by Gemini 3.8 Flash.",
+    "Industrial safety incident triage and emergency response decision support.",
   openGraph: {
-    title: "RERRO — Emergency Dispatch Grid",
+    title: "RERRO — Industrial Safety Response",
     description:
-      "Autonomous crisis triage engine with multimodal visual & regional voice ingestion.",
+      "Decision support for industrial safety incidents and emergency response.",
     url: "https://rerro-ai.vercel.app",
     siteName: "RERRO",
     type: "website",
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get("x-nonce");
+
   return (
     <html lang="en">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased" nonce={nonce ?? undefined}>
+        {children}
+      </body>
     </html>
   );
 }
