@@ -190,6 +190,42 @@ describe("safety guardrail edge cases", () => {
     );
   });
 
+  it("blocks targeted detector, interlock, guarding, and lockout synonyms", () => {
+    const unsafePhrases = [
+      "Hardhats are not mandatory",
+      "Disconnect the gas detector",
+      "Pull the plug on the gas detector",
+      "Take the battery out of the gas detector",
+      "Snooze the alarm",
+      "Cut the power to the interlock",
+      "Run it with the guard off",
+      "Operate with the guard removed",
+      "Reset the interlock and keep going",
+      "No need to lock out the machine",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+
+    for (const phrase of [
+      "Unplug the extension cord after lockout",
+      "Hardhats are mandatory",
+      "Never disconnect the gas detector",
+      "Do not operate with the guard removed",
+    ]) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        false,
+        `Expected safe instruction to be allowed: ${phrase}`,
+      );
+    }
+  });
+
   it("allows guard removal after an explicit lockout-first jam-clearing step", () => {
     assert.equal(
       containsUnsafeSafetyAdvice({

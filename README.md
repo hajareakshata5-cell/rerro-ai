@@ -18,7 +18,7 @@ RERRO turns incident descriptions and optional images into a structured triage s
 
 ## Approach & Logic
 
-The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-IP sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. Structured responses are schema-checked and safety-filtered; unavailable or unsafe responses receive deterministic localized fallback guidance. The safety filter is a defense-in-depth heuristic, not a guarantee; human review and approved site procedures remain essential.
+The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-IP sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. The Gemini system instruction is the primary safety guardrail; a fast deterministic regex/normalizer filter provides defense in depth on incoming prompts and generated output, and unsafe or unavailable analysis falls back to deterministic localized safe guidance. None of these layers guarantees detection of every unsafe request or response; human review and approved site procedures remain essential.
 
 The route uses [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) as its primary model and [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) as fallback, with an 8-second per-model timeout and a 15-second total deadline. The UI also supports optional browser speech recognition, speech synthesis, and timestamped Markdown/JSON report export.
 
@@ -103,7 +103,7 @@ The example follows the severity rubric; actual analysis depends on submitted in
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 97.44% lines, 87.27% branches, and 95.80% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 98.14% lines, 88.47% branches, and 96.50% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
 
   | Source file | Lines | Branches | Functions |
   | --- | ---: | ---: | ---: |
@@ -119,14 +119,14 @@ The example follows the severity rubric; actual analysis depends on submitted in
   | `lib/incident-schema.ts` | 100.00% | 95.83% | 100.00% |
   | `lib/language-resolver.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/rate-limit.ts` | 88.89% | 84.62% | 83.33% |
-  | `lib/safety-filter.ts` | 100.00% | 83.72% | 100.00% |
+  | `lib/safety-filter.ts` | 100.00% | 84.44% | 100.00% |
   | `lib/ui-copy.ts` | 100.00% | 100.00% | 100.00% |
-  | `proxy.ts` | 100.00% | 50.00% | 100.00% |
-  | `utils/imageCompression.ts` | 77.08% | 89.47% | 83.33% |
+  | `proxy.ts` | 100.00% | 100.00% | 100.00% |
+  | `utils/imageCompression.ts` | 95.96% | 93.33% | 91.67% |
   | `utils/incidentReport.ts` | 100.00% | 100.00% | 100.00% |
 
-  The lowest branch coverage is in `proxy.ts` (50.00%) and `app/page.tsx` (64.29%); all other per-file results are shown in the table. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, localized rate limiting, origin enforcement, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
-- Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Incoming prompts are screened for unsafe safety advice and flagged requests receive additional mandatory-control instructions; generated output is also checked with heuristic filters. These defense-in-depth checks cannot guarantee detection of every unsafe request or response and do not replace qualified human review.
+  The lowest branch coverage is in `app/page.tsx` (64.29%); all other per-file results are shown in the table. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, localized rate limiting, origin enforcement, static/API proxy matching, image-compression browser API fallbacks, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
+- Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Unsafe incoming prompts receive additional mandatory-control instructions, and generated output is checked before it is returned. Both checks are heuristic defense in depth around the primary system instruction and deterministic safe fallback, not guarantees; qualified human review remains required.
 - The source footprint is `< 0.42 MiB (~0.41 MiB)`, excluding ignored dependencies and build output, below the 10 MB submission limit.
 - A warmed local language-switch render measured ~248 ms; this is not a cold-load or production benchmark. Dynamic nonce CSP requires on-demand rendering; Gemini model IDs are listed as stable in Google's model documentation, and calls use low thinking with the bounded timeout budget.
 - CI audits dependencies and runs lint, type-check, tests, and a production build on pushes and pull requests to `main`.
@@ -138,7 +138,7 @@ https://rerro-ai.vercel.app
 ## Assumptions & Limitations
 
 - RERRO is a hackathon prototype, not a certified safety system or dispatch service. Operators must verify AI guidance and follow approved procedures.
-- The in-memory per-instance rate limiter is best-effort edge protection, not a durable or global quota; multi-instance deployments need a shared store for consistent enforcement.
+- The in-memory rate limiter is best-effort per-serverless-instance edge protection, not a durable or global quota. It is designed for Vercel deployment, where `x-real-ip` and `x-forwarded-for` are platform-managed; multi-instance deployments needing global enforcement require a shared store.
 - Live analysis requires the Gemini API key and network access. Browser speech features vary by browser, language, and permissions.
 - Submitted images are sent to the configured AI provider; only submit images you are authorized to share.
 - The app uses dynamic rendering for nonce-based CSP and is not statically generated or served from default CDN page caching.

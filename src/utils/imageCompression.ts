@@ -57,6 +57,9 @@ export async function compressImage(
   if (!isSupportedImageDataUrl(dataUrl)) {
     throw new ImageCompressionError("read-failed");
   }
+  if (typeof Image === "undefined" || typeof document === "undefined") {
+    throw new ImageCompressionError("decode-failed");
+  }
 
   return new Promise((resolve, reject) => {
     const image = new Image();

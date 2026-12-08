@@ -3,10 +3,14 @@ import { Buffer } from "node:buffer";
 import { describe, it } from "node:test";
 import { NextRequest } from "next/server.js";
 import { POST } from "../src/app/api/generate/route.ts";
-import { proxy } from "../src/proxy.ts";
+import { config as proxyConfig, proxy } from "../src/proxy.ts";
 import type { IncidentAnalysis } from "../src/lib/incident-schema.ts";
 import { createFallbackAnalysis } from "../src/lib/fallback-analysis.ts";
 import { validateAndDecodeImage } from "../src/lib/image-validation.ts";
+import {
+  compressImage,
+  ImageCompressionError,
+} from "../src/utils/imageCompression.ts";
 import {
   createRateLimiter,
   getRateLimitMessage,
@@ -24,6 +28,17 @@ function withOverview(
   overview: string,
 ): IncidentAnalysis {
   return { ...base, overview };
+}
+
+function restoreGlobalProperty(
+  key: string,
+  descriptor: PropertyDescriptor | undefined,
+): void {
+  if (descriptor) {
+    Object.defineProperty(globalThis, key, descriptor);
+  } else {
+    Reflect.deleteProperty(globalThis, key);
+  }
 }
 
 describe("image verification", () => {
@@ -241,6 +256,211 @@ describe("proxy security headers", () => {
       } else {
         Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
       }
+    }
+  });
+
+  it("supports API/page requests in development and excludes static/prefetch traffic", () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    try {
+      Reflect.set(process.env, "NODE_ENV", "development");
+      for (const pathname of ["/", "/api/generate"]) {
+        const response = proxy(
+          new NextRequest(`http://localhost${pathname}`),
+        );
+        const csp = response.headers.get("Content-Security-Policy") ?? "";
+        assert.match(csp, /'unsafe-eval'/u);
+        assert.match(csp, /style-src 'self' 'unsafe-inline'/u);
+        assert.equal(response.headers.get("Strict-Transport-Security"), null);
+      }
+
+      const matcher = proxyConfig.matcher[0];
+      assert.equal(
+        matcher.source,
+        "/((?!_next/static|_next/image|favicon.ico).*)",
+      );
+      assert.deepStrictEqual(matcher.missing, [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ]);
+    } finally {
+      if (originalNodeEnv === undefined) {
+        Reflect.deleteProperty(process.env, "NODE_ENV");
+      } else {
+        Reflect.set(process.env, "NODE_ENV", originalNodeEnv);
+      }
+    }
+  });
+});
+
+describe("image compression browser API fallbacks", () => {
+  it("rejects aborted reads and non-string FileReader results", async () => {
+    const fileReaderDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "FileReader",
+    );
+    let abortRead = true;
+    class FailedFileReader {
+      result: string | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      onload: (() => void) | null = null;
+
+      readAsDataURL() {
+        if (abortRead) this.onabort?.();
+        else this.onload?.();
+      }
+    }
+
+    Object.defineProperty(globalThis, "FileReader", {
+      configurable: true,
+      value: FailedFileReader,
+    });
+    try {
+      const file = new File(["image bytes"], "incident.jpg", {
+        type: "image/jpeg",
+      });
+      for (abortRead of [true, false]) {
+        await assert.rejects(compressImage(file), (error: unknown) =>
+          error instanceof ImageCompressionError &&
+          error.code === "read-failed",
+        );
+      }
+    } finally {
+      restoreGlobalProperty("FileReader", fileReaderDescriptor);
+    }
+  });
+
+  it("returns a decode error when image or canvas APIs are unavailable", async () => {
+    const fileReaderDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "FileReader",
+    );
+    const imageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "Image");
+    const documentDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "document",
+    );
+    class SuccessfulFileReader {
+      result: string | null = "data:image/jpeg;base64,/9j/";
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      onload: (() => void) | null = null;
+
+      readAsDataURL() {
+        this.onload?.();
+      }
+    }
+
+    Object.defineProperty(globalThis, "FileReader", {
+      configurable: true,
+      value: SuccessfulFileReader,
+    });
+    Object.defineProperty(globalThis, "Image", {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const file = new File(["image bytes"], "incident.jpg", {
+        type: "image/jpeg",
+      });
+      await assert.rejects(compressImage(file), (error: unknown) =>
+        error instanceof ImageCompressionError &&
+        error.code === "decode-failed",
+      );
+    } finally {
+      restoreGlobalProperty("FileReader", fileReaderDescriptor);
+      restoreGlobalProperty("Image", imageDescriptor);
+      restoreGlobalProperty("document", documentDescriptor);
+    }
+  });
+
+  it("rejects missing canvas contexts and compresses a loaded image", async () => {
+    const fileReaderDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "FileReader",
+    );
+    const imageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "Image");
+    const documentDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "document",
+    );
+    class SuccessfulFileReader {
+      result: string | null = "data:image/jpeg;base64,/9j/";
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      onload: (() => void) | null = null;
+
+      readAsDataURL() {
+        this.onload?.();
+      }
+    }
+    class LoadedImage {
+      naturalWidth = 2048;
+      naturalHeight = 1024;
+      onerror: (() => void) | null = null;
+      onload: (() => void) | null = null;
+
+      set src(_value: string) {
+        this.onload?.();
+      }
+    }
+    class ZeroDimensionImage extends LoadedImage {
+      naturalWidth = 0;
+    }
+    const defineBrowserMocks = (
+      context: { drawImage: (...args: unknown[]) => void } | null,
+      ImageConstructor: typeof LoadedImage = LoadedImage,
+    ) => {
+      Object.defineProperty(globalThis, "FileReader", {
+        configurable: true,
+        value: SuccessfulFileReader,
+      });
+      Object.defineProperty(globalThis, "Image", {
+        configurable: true,
+        value: ImageConstructor,
+      });
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: {
+          createElement: (tag: string) => {
+            assert.equal(tag, "canvas");
+            return {
+              width: 0,
+              height: 0,
+              getContext: () => context,
+              toDataURL: () => "data:image/jpeg;base64,/9j/",
+            };
+          },
+        },
+      });
+    };
+
+    try {
+      const file = new File(["image bytes"], "incident.jpg", {
+        type: "image/jpeg",
+      });
+      defineBrowserMocks(null, ZeroDimensionImage);
+      await assert.rejects(compressImage(file), (error: unknown) =>
+        error instanceof ImageCompressionError &&
+        error.code === "decode-failed",
+      );
+
+      defineBrowserMocks(null);
+      await assert.rejects(compressImage(file), (error: unknown) =>
+        error instanceof ImageCompressionError &&
+        error.code === "decode-failed",
+      );
+
+      const drawCalls: unknown[][] = [];
+      defineBrowserMocks({
+        drawImage: (...args) => drawCalls.push(args),
+      });
+      assert.equal(await compressImage(file), "data:image/jpeg;base64,/9j/");
+      assert.deepStrictEqual(drawCalls[0].slice(1), [0, 0, 1024, 512]);
+    } finally {
+      restoreGlobalProperty("FileReader", fileReaderDescriptor);
+      restoreGlobalProperty("Image", imageDescriptor);
+      restoreGlobalProperty("document", documentDescriptor);
     }
   });
 });
