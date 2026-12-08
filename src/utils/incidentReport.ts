@@ -1,5 +1,5 @@
-import type { IncidentAnalysis } from "@/lib/incident-schema";
-import type { OperatorCopy } from "@/lib/ui-copy";
+import type { IncidentAnalysis } from "../lib/incident-schema.ts";
+import type { OperatorCopy } from "../lib/ui-copy.ts";
 
 export function buildIncidentReportMarkdown(
   analysis: IncidentAnalysis,

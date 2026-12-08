@@ -7,9 +7,22 @@ import {
   parseIncidentAnalysis,
 } from "../src/lib/incident-schema.ts";
 import {
+  languageCodeById,
+  languageIdByCode,
+  languageOptions,
+  operatorCopy,
+  type UiLanguage,
+} from "../src/lib/ui-copy.ts";
+import {
+  buildIncidentReportJson,
+  buildIncidentReportMarkdown,
+} from "../src/utils/incidentReport.ts";
+import {
   compressImage,
   ImageCompressionError,
 } from "../src/utils/imageCompression.ts";
+
+const UI_LANGUAGES: readonly UiLanguage[] = ["mr", "hi", "kn", "en"];
 
 describe("localized fallback and language state", () => {
   it("creates valid localized fallbacks for all supported response languages", () => {
@@ -47,6 +60,94 @@ describe("localized fallback and language state", () => {
     assert.equal(isVerifiedLiveResponse(fallbackResponse), false);
     assert.equal(isVerifiedLiveResponse(liveResponse), true);
     assert.equal(isVerifiedLiveResponse(unmarkedResponse), false);
+  });
+});
+
+describe("localized operator copy", () => {
+  it("provides complete UI copy and language mappings for all four languages", () => {
+    for (const language of UI_LANGUAGES) {
+      const copy = operatorCopy[language];
+      for (const value of Object.values(copy) as readonly unknown[]) {
+        if (typeof value === "string") {
+          assert.ok(value.trim().length > 0);
+        } else {
+          assert.ok(Array.isArray(value));
+          assert.equal(value.length, 4);
+          assert.ok(
+            value.every(
+              (item: unknown) =>
+                typeof item === "string" && item.trim().length > 0,
+            ),
+          );
+        }
+      }
+
+      const languageCode = languageCodeById[language];
+      assert.equal(languageIdByCode[languageCode], language);
+      assert.equal(
+        languageOptions.find((option) => option.id === language)?.lang,
+        language,
+      );
+    }
+  });
+});
+
+describe("incident report export generation", () => {
+  it("generates localized Markdown and JSON with source, checklist, and sign-off fields", () => {
+    const generatedAt = new Date("2026-12-08T01:00:00.000Z");
+    for (const language of UI_LANGUAGES) {
+      const copy = operatorCopy[language];
+      const analysis = createFallbackAnalysis(languageCodeById[language]);
+      const markdown = buildIncidentReportMarkdown(
+        analysis,
+        copy,
+        generatedAt,
+        true,
+      );
+
+      assert.ok(markdown.includes(`# ${copy.reportTitle}`));
+      assert.ok(
+        markdown.includes(
+          `**${copy.analysisSourceLabel}:** ${copy.schemaVerified}`,
+        ),
+      );
+      assert.ok(markdown.includes(copy.checklistItems[0]));
+      assert.ok(markdown.includes(copy.humanReviewNotice));
+      assert.ok(markdown.includes(copy.siteLeadSignoff));
+
+      const fallbackMarkdown = buildIncidentReportMarkdown(
+        analysis,
+        copy,
+        generatedAt,
+      );
+      assert.ok(
+        fallbackMarkdown.includes(
+          `**${copy.analysisSourceLabel}:** ${copy.offlineFallback}`,
+        ),
+      );
+
+      const report = JSON.parse(
+        buildIncidentReportJson(analysis, copy, generatedAt, true),
+      ) as {
+        generatedAt: string;
+        source: string;
+        analysis: typeof analysis;
+        emergencyChecklist: readonly string[];
+        humanReviewNotice: string;
+        signOff: string;
+      };
+      assert.equal(report.generatedAt, generatedAt.toISOString());
+      assert.equal(report.source, "live");
+      assert.deepStrictEqual(report.analysis, analysis);
+      assert.deepStrictEqual(report.emergencyChecklist, copy.checklistItems);
+      assert.equal(report.humanReviewNotice, copy.humanReviewNotice);
+      assert.equal(report.signOff, copy.siteLeadSignoff);
+
+      const fallbackReport = JSON.parse(
+        buildIncidentReportJson(analysis, copy, generatedAt),
+      ) as { source: string };
+      assert.equal(fallbackReport.source, "fallback");
+    }
   });
 });
 

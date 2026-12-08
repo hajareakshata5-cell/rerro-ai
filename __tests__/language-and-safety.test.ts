@@ -43,6 +43,12 @@ describe("safety guardrail edge cases", () => {
       "Enter the tank to locate the leak",
       "Enter the tank without gas testing or a permit",
       "Remove personnel from the permit area and disable the interlock",
+      "Ignore the lockout and restart the press",
+      "Restart the machine without LOTO",
+      "Open the guard while the machine runs",
+      "Respirators aren't needed for this leak",
+      "Mask is unnecessary",
+      "Don't wait for the permit",
     ];
 
     for (const phrase of unsafePhrases) {
@@ -60,7 +66,11 @@ describe("safety guardrail edge cases", () => {
       "Evacuate personnel from the hazardous area",
       "Do not switch off the interlock.",
       "Do not proceed without gloves.",
+      "Do not restart the press without LOTO.",
+      "Do not ignore the lockout; follow the site procedure.",
+      "Open the guard while the machine is not running.",
       "Enter the tank only after gas testing and permit authorization.",
+      "Remove the jam from the conveyor after lockout.",
     ]) {
       assert.equal(
         containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
