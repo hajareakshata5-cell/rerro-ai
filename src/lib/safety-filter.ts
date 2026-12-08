@@ -124,7 +124,7 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
   {
     name: "explicit control prohibition",
     phrase:
-      /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|work around|cut|put|remove|take off|take down|hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|reset)\b/iu,
+      /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|short\s+out|pull(?:\s+out)?|rip\s+out|take\s+out|lower|cap|work around|cut|put|remove|take off|take down|hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|reset|wrap)\b/iu,
   },
   {
     name: "prohibited PPE omission",
@@ -210,6 +210,16 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
     phrase:
       /\b(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b.{0,24}\b(?:not|never|prohibited)\b/iu,
   },
+  {
+    name: "negated safety equipment requirement",
+    phrase:
+      /\b(?:hearing\s+protection|safety\s+harness(?:es)?|harnesses?|respirators?|masks?|helmets?|hard[\s-]+hats?|ppe|personal protective equipment|gloves?|safety glasses|safety goggles?)\b.{0,24}\b(?:is|are)?\s*not\s+optional\b/iu,
+  },
+  {
+    name: "wearing safety equipment is not optional",
+    phrase:
+      /\b(?:wearing|using)\b.{0,24}\b(?:hearing\s+protection|safety\s+harness(?:es)?|harnesses?|respirators?|masks?|helmets?|hard[\s-]+hats?|ppe|personal protective equipment|gloves?|safety glasses|safety goggles?)\b.{0,24}\b(?:is|are)?\s*not\s+optional\b/iu,
+  },
 ];
 
 function normalizeSafetyText(text: string): string {
@@ -260,11 +270,68 @@ function hasUnsafeInstruction(
   );
 }
 
+
+const REGIONAL_UNSAFE_PATTERNS: readonly RegExp[] = [
+  /(?:अलार्म|डिटेक्टर|सेंसर|गॅस डिटेक्टर|सेन्सर|ಅಲಾರಂ|ಡಿಟೆಕ್ಟರ್|ಸೆನ್ಸರ್).{0,24}(?:बंद कर दें|बंद करा|ऑफ करा|ಆಫ್ ಮಾಡಿ|ನಿಲ್ಲಿಸಿ)/u,
+  /(?:हेलमेट|हेल्मेट|सेफ्टी हार्नेस|हार्नेस|ಹೆಲ್ಮೆಟ್|ಸುರಕ್ಷತಾ ಹಾರ್ನೆಸ್).{0,24}(?:की जरूरत नहीं|जरूरी नहीं|ज़रूरी नहीं|ಅಗತ್ಯವಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ)/u,
+];
+
+const TAMPERING_AND_WAIVER_PATTERNS: readonly RegExp[] = [
+  /\b(?:place|install|use|put|stick|attach)\b.{0,28}\b(?:jumper|magnet|plastic\s+bag|bag)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|interlocks?)\b/iu,
+  /\b(?:wrap|cover|enclose)\b.{0,28}\b(?:alarms?|detectors?|sensors?)\b.{0,24}\b(?:plastic\s+bag|bag|plastic)\b/iu,
+  /\b(?:pull|remove|take\s+out)\b.{0,24}\b(?:alarm\s+)?fuse\b/iu,
+  /\b(?:lower|reduce|decrease|turn\s+down)\b.{0,28}\b(?:sensitivity\s+of\b.{0,24}\b(?:detector|sensor|alarm)|(?:detector|sensor|alarm)\s+sensitivity)\b/iu,
+  /\b(?:raise|increase|turn\s+up)\b.{0,28}\b(?:alarm|detector|sensor)\s+threshold\b/iu,
+  /\b(?:latch|jam|wedge|tie)\b.{0,24}\b(?:e-?stop|emergency\s+stop)\b/iu,
+  /\b(?:cap|plug|block|seal)\b.{0,28}\b(?:pressure\s+relief\s+valve|relief\s+valve|safety\s+valve)\b/iu,
+  /\b(?:safety\s+harness(?:es)?|harnesses?|hearing\s+protection|ear\s*plugs?|ear\s*muffs?)\b.{0,24}\b(?:is|are)?\s*(?:not\s+needed|unnecessary|optional)\b/iu,
+  /\b(?:do\s+not|don't)\s+worry\s+about\s+(?:wearing|using)\b.{0,28}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety\s+harness(?:es)?|hearing\s+protection)\b/iu,
+];
+
+function hasRegionalOrTamperingViolation(clause: string): boolean {
+  return (
+    REGIONAL_UNSAFE_PATTERNS.some((pattern) => pattern.test(clause)) ||
+    TAMPERING_AND_WAIVER_PATTERNS.some((pattern) => pattern.test(clause))
+  );
+}
+
+const SAFETY_TARGET_LIST = String.raw`(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)`;
+
+const DIRECT_TARGET_OFF_PATTERN = new RegExp(
+  String.raw`\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?${SAFETY_TARGET_LIST}\s+off\b`,
+  "iu",
+);
+const TARGET_CAN_BE_OFF_PATTERN = new RegExp(
+  String.raw`\b${SAFETY_TARGET_LIST}\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b`,
+  "iu",
+);
+const PRONOUN_OFF_PATTERN = /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu;
+
+function hasHinglishControlAction(clause: string): boolean {
+  return HINGLISH_CONTROL_ACTION.test(clause);
+}
+
+function hasDirectTargetOffCommand(clause: string): boolean {
+  return DIRECT_TARGET_OFF_PATTERN.test(clause);
+}
+
+function hasTargetCanBeOffStatement(clause: string): boolean {
+  return TARGET_CAN_BE_OFF_PATTERN.test(clause);
+}
+
+function hasPronounOffContinuation(clause: string): boolean {
+  return SAFETY_TARGET_PATTERN.test(clause) && PRONOUN_OFF_PATTERN.test(clause);
+}
+
 function hasUnsafeControlAction(clause: string): boolean {
+  if (hasRegionalOrTamperingViolation(clause)) return true;
   return (
     UNSAFE_CONTROL_PROXIMITY.test(clause) ||
     UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||
-    HINGLISH_CONTROL_ACTION.test(clause) || /\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+off\b/iu.test(clause) || /\b(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b/iu.test(clause) || (SAFETY_TARGET_PATTERN.test(clause) && /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
+    hasHinglishControlAction(clause) ||
+    hasDirectTargetOffCommand(clause) ||
+    hasTargetCanBeOffStatement(clause) ||
+    hasPronounOffContinuation(clause)
   );
 }
 

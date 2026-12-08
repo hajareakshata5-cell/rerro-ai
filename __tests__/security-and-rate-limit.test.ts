@@ -135,6 +135,7 @@ describe("lazy rate-limit configuration", () => {
     process.env.GEMINI_API_KEY = "timeout-fallback-test-key";
     delete process.env.GEMINI_API_KEY_BACKUP;
     let abortWasTimeout = false;
+    const keepAlive = setInterval(() => {}, 1000);
     globalThis.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url === "https://redis.example") {
@@ -143,6 +144,7 @@ describe("lazy rate-limit configuration", () => {
         return new Promise<Response>((_resolve, reject) => {
           const rejectOnAbort = () => {
             abortWasTimeout = signal.reason?.name === "TimeoutError";
+            clearInterval(keepAlive);
             reject(signal.reason);
           };
           if (signal.aborted) rejectOnAbort();
@@ -184,6 +186,7 @@ describe("lazy rate-limit configuration", () => {
       assert.ok(elapsedMs >= 1_500 && elapsedMs < 5_000);
       assert.equal(abortWasTimeout, true);
     } finally {
+      clearInterval(keepAlive);
       let requestCount = 0;
       globalThis.fetch = async () => {
         requestCount += 1;

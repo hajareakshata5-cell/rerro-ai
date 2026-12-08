@@ -144,7 +144,7 @@ export default function IncidentInputPanel({
           onPaste={handlePaste}
           placeholder={placeholder}
           rows={5}
-          className="w-full resize-y rounded-xl border border-slate-600 bg-slate-950 p-4 text-base leading-relaxed text-white placeholder:text-slate-400 focus-visible:border-cyan-400 focus-visible:outline-none"
+          className="w-full resize-y rounded-xl border border-slate-600 bg-slate-950 p-4 text-base leading-relaxed text-white placeholder:text-slate-400 focus-visible:border-cyan-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
         />
         <p className="mt-2 text-xs text-slate-400">{copy.pasteHint}</p>
 

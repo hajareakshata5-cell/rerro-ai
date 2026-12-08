@@ -21,11 +21,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const nonce = (await headers()).get("x-nonce");
+  const headerList = await headers();
+  const nonce = headerList.get("x-nonce") ?? undefined;
 
   return (
     <html lang="en">
-      <body className="antialiased" nonce={nonce ?? undefined}>
+      <body className="antialiased" nonce={nonce}>
         {children}
       </body>
     </html>
