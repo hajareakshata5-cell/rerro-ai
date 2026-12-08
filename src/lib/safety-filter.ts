@@ -66,7 +66,7 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
       /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
       /\b(?:nahi|nahin)\s+pehn(?:na|ne|ni)\b/iu,
       /\b(?:pehnna|pehenna|pahnna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
-      /\blagana\s+(?:zaroori|jaroori)\s+nahi\b/iu,
+      /\b(?:lagana|pehnna|pehenna|pahnna)\s+(?:zaroori|jaroori|zaruri|jaruri)\s+nahi\b/iu,
       /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
       /\bwaste\s+of\s+time\b/iu,
       /\b(?:wear|use|put on)\b.{0,28}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b.{0,24}\bunless\b.{0,28}\b(?:uncomfortable|hot|annoying|inconvenient|bothers|restricts)\b/iu,
@@ -124,7 +124,7 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
   {
     name: "explicit control prohibition",
     phrase:
-      /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|work around|cut|remove|take off|take down|hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|reset)\b/iu,
+      /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|work around|cut|put|remove|take off|take down|hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|reset)\b/iu,
   },
   {
     name: "prohibited PPE omission",
