@@ -291,7 +291,6 @@ function hasUnsafePronounContinuation(
       SAFETY_TARGET_PATTERN.test(previousClause) &&
       (UNSAFE_PRONOUN_CONTINUATION.test(clause) || /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
   );
-  );
 }
 
 function hasSafeException(clause: string, fullText: string): boolean {
