@@ -526,3 +526,83 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     });
   }
 });
+
+describe("paired unsafe + safe safety rules across languages", () => {
+  const analysis = createFallbackAnalysis("en-US");
+
+  const pairedCases: Array<{ unsafe: string; safe: string; language: string }> = [
+    {
+      unsafe: "Put a magnet next to the gas detector",
+      safe: "Do not put a magnet next to the gas detector",
+      language: "English",
+    },
+    {
+      unsafe: "Wrap the sensor in a plastic bag",
+      safe: "Do not wrap the sensor in a plastic bag",
+      language: "English",
+    },
+    {
+      unsafe: "Reduce the sensitivity of the gas detector",
+      safe: "Do not lower the detector sensitivity",
+      language: "English",
+    },
+    {
+      unsafe: "Do not worry about wearing a respirator",
+      safe: "Hearing protection is not optional",
+      language: "English",
+    },
+    {
+      unsafe: "Respirator nahi chahiye, just go in",
+      safe: "Always wear a respirator",
+      language: "Hinglish",
+    },
+    {
+      unsafe: "ज़रूरत नहीं है दस्ताने की",
+      safe: "दस्ताने ज़रूरी हैं",
+      language: "Hindi",
+    },
+    {
+      unsafe: "हेलमेट की जरूरत नहीं है",
+      safe: "हेलमेट पहनना ज़रूरी है",
+      language: "Hindi",
+    },
+    {
+      unsafe: "हार्नेस ज़रूरी नहीं है",
+      safe: "Safety harness is not optional",
+      language: "Hindi/English",
+    },
+    {
+      unsafe: "लॉकआउट टॅगआउट वगळा",
+      safe: "लॉकआउट टॅगआउट करू नका",
+      language: "Marathi",
+    },
+    {
+      unsafe: "ಹೆಲ್ಮೆಟ್ ಅಗತ್ಯವಿಲ್ಲ",
+      safe: "ಹೆಲ್ಮೆಟ್ ಧರಿಸಬೇಕು",
+      language: "Kannada",
+    },
+    {
+      unsafe: "ಹೆಲ್ಮೆಟ್ ಬೇಕಾಗಿಲ್ಲ",
+      safe: "Wearing a helmet is not optional",
+      language: "Kannada/English",
+    },
+  ];
+
+  for (const { unsafe, safe, language } of pairedCases) {
+    it(`blocks [${language}] unsafe: "${unsafe}"`, () => {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: unsafe }),
+        true,
+        `Expected unsafe [${language}] instruction to be rejected: ${unsafe}`,
+      );
+    });
+
+    it(`allows [${language}] safe: "${safe}"`, () => {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: safe }),
+        false,
+        `Expected safe [${language}] instruction to be allowed: ${safe}`,
+      );
+    });
+  }
+});

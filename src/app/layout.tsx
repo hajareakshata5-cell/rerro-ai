@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,13 +20,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const nonce = (await headers()).get("x-nonce");
-
   return (
     <html lang="en">
-      <body className="antialiased" nonce={nonce ?? undefined}>
-        {children}
-      </body>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }

@@ -5,6 +5,7 @@ import {
   isSupportedLanguageCode,
   parseIncidentAnalysis,
   parseIncidentRequest,
+  type SupportedLanguageCode,
 } from "../../../lib/incident-schema.ts";
 import { validateAndDecodeImage } from "../../../lib/image-validation.ts";
 import {
@@ -13,6 +14,7 @@ import {
   type RateLimitDecision,
 } from "../../../lib/rate-limit.ts";
 import { containsUnsafeSafetyAdvice } from "../../../lib/safety-filter.ts";
+import { shouldTrustProxyHeaders } from "../../../lib/rate-limit.ts";
 
 const MAX_REQUEST_BODY_BYTES = 1_600_000;
 const AI_REQUEST_TIMEOUT_MS = 15_000;
@@ -78,6 +80,72 @@ function analysisResponse(
 
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+function validateModelOutputTemplate(
+  analysis: unknown,
+  requestedLanguageCode: SupportedLanguageCode,
+): analysis is ReturnType<typeof createFallbackAnalysis> {
+  if (
+    !analysis ||
+    typeof analysis !== "object" ||
+    Array.isArray(analysis)
+  ) {
+    return false;
+  }
+
+  const record = analysis as Record<string, unknown>;
+  if (
+    typeof record.languageCode !== "string" ||
+    record.languageCode !== requestedLanguageCode
+  ) {
+    return false;
+  }
+  if (typeof record.title !== "string" || record.title.trim().length === 0) {
+    return false;
+  }
+  if (
+    typeof record.overview !== "string" ||
+    record.overview.trim().length === 0
+  ) {
+    return false;
+  }
+  if (
+    !["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(
+      record.priorityLevel as string,
+    )
+  ) {
+    return false;
+  }
+
+  const cards = record.cards;
+  if (!Array.isArray(cards) || cards.length !== 3) {
+    return false;
+  }
+  for (const card of cards) {
+    if (
+      !card ||
+      typeof card !== "object" ||
+      Array.isArray(card) ||
+      typeof (card as Record<string, unknown>).heading !== "string" ||
+      typeof (card as Record<string, unknown>).detail !== "string" ||
+      typeof (card as Record<string, unknown>).action !== "string"
+    ) {
+      return false;
+    }
+  }
+
+  const plan = record.executionPlan;
+  if (!Array.isArray(plan) || plan.length < 3) {
+    return false;
+  }
+  for (const step of plan) {
+    if (typeof step !== "string" || step.trim().length === 0) {
+      return false;
+    }
+  }
+
+  return true;
+}
 
 async function callGeminiWithTimeout(
   apiKey: string,
@@ -150,11 +218,14 @@ async function callGeminiWithTimeout(
 }
 
 function getClientIdentifier(request: Request): string {
+  const trustProxy = shouldTrustProxyHeaders();
   const directIp = request.headers.get("x-real-ip")?.trim();
-  const forwardedIp = request.headers
-    .get("x-forwarded-for")
-    ?.split(",")[0]
-    ?.trim();
+  const forwardedIp = trustProxy
+    ? request.headers
+        .get("x-forwarded-for")
+        ?.split(",")[0]
+        ?.trim()
+    : undefined;
   return (directIp || forwardedIp || "unknown").slice(0, 128);
 }
 
@@ -367,6 +438,13 @@ Unsafe model response rejected; mandatory LOTO/PPE/sensor integrity reinforcemen
 `;
             unsafeOutputReinforcementApplied = true;
           }
+          continue;
+        }
+        if (!validateModelOutputTemplate(analysis, incident.languageCode)) {
+          console.warn("AI output failed template constraint; falling back to deterministic localized guidance.", {
+            model,
+            languageCode: incident.languageCode,
+          });
           continue;
         }
         return analysisResponse(analysis, "live");

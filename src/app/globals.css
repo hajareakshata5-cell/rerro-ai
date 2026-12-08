@@ -4,6 +4,7 @@
   color-scheme: dark;
   --background: #ffffff;
   --foreground: #171717;
+  --font-sans: Arial, Helvetica, sans-serif;
 }
 
 @theme inline {

@@ -6,6 +6,8 @@ export type LanguageSelection = "auto" | UiLanguage;
 export interface OperatorCopy {
   mainLabel: string;
   responseLanguageLabel: string;
+  skipToMain: string;
+  headerBadge: string;
   headerSubtitle: string;
   headerTag: string;
   inputHeading: string;
@@ -86,6 +88,8 @@ export const operatorCopy: Record<UiLanguage, OperatorCopy> = {
   mr: {
     mainLabel: "RERRO औद्योगिक सुरक्षा प्रतिसाद",
     responseLanguageLabel: "प्रतिसादाची भाषा",
+    skipToMain: "मुख्य सामग्रीवर जा",
+    headerBadge: "RERRO सुरक्षा पडताळणी",
     headerSubtitle: "औद्योगिक सुरक्षा आणि आपत्कालीन प्रतिसाद",
     headerTag: "बहुभाषिक औद्योगिक घटना विश्लेषण",
     inputHeading: "औद्योगिक सुरक्षा घटना अहवाल",
@@ -136,6 +140,8 @@ export const operatorCopy: Record<UiLanguage, OperatorCopy> = {
   hi: {
     mainLabel: "RERRO औद्योगिक सुरक्षा प्रतिक्रिया",
     responseLanguageLabel: "प्रतिक्रिया की भाषा",
+    skipToMain: "मुख्य सामग्री पर जाएं",
+    headerBadge: "RERRO सुरक्षा ट्रायेज",
     headerSubtitle: "औद्योगिक सुरक्षा और आपातकालीन प्रतिक्रिया",
     headerTag: "बहुभाषी औद्योगिक घटना विश्लेषण",
     inputHeading: "औद्योगिक सुरक्षा घटना रिपोर्ट",
@@ -186,6 +192,8 @@ export const operatorCopy: Record<UiLanguage, OperatorCopy> = {
   kn: {
     mainLabel: "RERRO ಕೈಗಾರಿಕಾ ಸುರಕ್ಷತಾ ಪ್ರತಿಕ್ರಿಯೆ",
     responseLanguageLabel: "ಪ್ರತಿಕ್ರಿಯೆಯ ಭಾಷೆ",
+    skipToMain: "ಮುಖ್ಯ ವಿಷ್ಯಕ್ಕೆ ಹгослави",
+    headerBadge: "RERRO ಸುರಕ್ಷತಾ ಟ್ರಯೇಜ್",
     headerSubtitle: "ಕೈಗಾರಿಕಾ ಸುರಕ್ಷತೆ ಮತ್ತು ತುರ್ತು ಪ್ರತಿಕ್ರಿಯೆ",
     headerTag: "ಬಹುಭಾಷಾ ಕೈಗಾರಿಕಾ ಘಟನೆ ವಿಶ್ಲೇಷಣೆ",
     inputHeading: "ಕೈಗಾರಿಕಾ ಸುರಕ್ಷತಾ ಘಟನೆ ವರದಿ",
@@ -236,6 +244,8 @@ export const operatorCopy: Record<UiLanguage, OperatorCopy> = {
   en: {
     mainLabel: "RERRO industrial safety response",
     responseLanguageLabel: "Response language",
+    skipToMain: "Skip to main content",
+    headerBadge: "RERRO Safety Triage",
     headerSubtitle: "Industrial Safety & Emergency Response",
     headerTag: "Multilingual Industrial Incident Analysis",
     inputHeading: "Industrial Safety Incident Report",
