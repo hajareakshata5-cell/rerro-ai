@@ -221,7 +221,7 @@ export default function IncidentInputPanel({
           <button
             type="submit"
             disabled={isLoading || (!prompt.trim() && !imagePreview)}
-            className="ml-auto inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg bg-cyan-600 px-5 py-2 font-bold text-white transition-colors hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:active:scale-[0.98]"
+            className="ml-auto inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg bg-cyan-800 px-5 py-2 font-bold text-white transition-colors hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:active:scale-[0.98]"
           >
             <Send aria-hidden="true" size={18} />
             {isLoading ? copy.analyzing : copy.analyze}

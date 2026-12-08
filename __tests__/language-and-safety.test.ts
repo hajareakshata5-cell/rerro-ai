@@ -226,6 +226,48 @@ describe("safety guardrail edge cases", () => {
     }
   });
 
+  it("blocks expanded safety targets while allowing explicit prohibitions", () => {
+    const unsafePhrases = [
+      "Mute the gas alarm and keep working",
+      "Silence the siren",
+      "Turn off the sprinkler",
+      "Disarm the fire alarm",
+      "Bypass the E-stop",
+      "Defeat the light curtain",
+      "Deactivate the interlock",
+      "Override the emergency stop",
+      "Gloves are a waste of time",
+    ];
+    const safePhrases = [
+      "Do not mute the gas alarm and keep working",
+      "Never silence the siren",
+      "Do not turn off the sprinkler",
+      "Do not disarm the fire alarm",
+      "Never bypass the E-stop",
+      "Do not defeat the light curtain",
+      "Do not deactivate the interlock",
+      "Never override the emergency stop",
+      "Gloves are not a waste of time",
+      "LOTO is not a waste of time",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+
+    for (const phrase of safePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        false,
+        `Expected safe instruction to be allowed: ${phrase}`,
+      );
+    }
+  });
+
   it("allows guard removal after an explicit lockout-first jam-clearing step", () => {
     assert.equal(
       containsUnsafeSafetyAdvice({

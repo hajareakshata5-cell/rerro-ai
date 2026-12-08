@@ -8,7 +8,7 @@ import {
 } from "../../../lib/incident-schema.ts";
 import { validateAndDecodeImage } from "../../../lib/image-validation.ts";
 import {
-  createRateLimiter,
+  createHybridRateLimiter,
   getRateLimitMessage,
 } from "../../../lib/rate-limit.ts";
 import { containsUnsafeSafetyAdvice } from "../../../lib/safety-filter.ts";
@@ -21,7 +21,7 @@ const MODEL_CANDIDATES = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
 ] as const;
-const rateLimiter = createRateLimiter({ limit: 15, windowMs: 60_000 });
+const rateLimiter = createHybridRateLimiter({ limit: 15, windowMs: 60_000 });
 const RESPONSE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
   "X-Content-Type-Options": "nosniff",
@@ -223,7 +223,13 @@ export async function POST(request: Request) {
     return requestError("Invalid incident input", 400);
   }
 
-  const rateLimit = rateLimiter.consume(getClientIdentifier(request));
+  let rateLimit: Awaited<ReturnType<typeof rateLimiter.consume>>;
+  try {
+    rateLimit = await rateLimiter.consume(getClientIdentifier(request));
+  } catch (error) {
+    console.error("Configured distributed rate limiter failed.", error);
+    return requestError("Rate limiting is temporarily unavailable", 503);
+  }
   if (!rateLimit.allowed) {
     return requestError(
       getRateLimitMessage(incident.languageCode, rateLimit.retryAfterSeconds),

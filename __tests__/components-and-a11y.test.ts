@@ -121,6 +121,11 @@ describe("incident panels render accessible localized markup", () => {
       assert.ok(markup.includes(`lang="${language}"`));
       assert.ok(markup.includes('aria-live="polite"'));
       assert.ok(markup.includes("min-h-[44px] min-w-[44px]"));
+      assert.ok(
+        markup.includes(
+          "focus-within:ring-2 focus-within:ring-cyan-400 focus-within:ring-offset-2 focus-within:ring-offset-slate-950",
+        ),
+      );
       for (const option of languageOptions) {
         assert.ok(markup.includes(`lang="${option.lang}"`));
       }

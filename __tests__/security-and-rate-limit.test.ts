@@ -12,6 +12,7 @@ import {
   ImageCompressionError,
 } from "../src/utils/imageCompression.ts";
 import {
+  createHybridRateLimiter,
   createRateLimiter,
   getRateLimitMessage,
 } from "../src/lib/rate-limit.ts";
@@ -98,6 +99,22 @@ describe("sliding-window rate limiter", () => {
     assert.equal(limiter.consume("client-a", 61_000).allowed, true);
   });
 
+  it("bounds active clients and periodically removes expired entries", () => {
+    const limiter = createRateLimiter({
+      limit: 200,
+      windowMs: 1_000,
+      maxClients: 1,
+    });
+    assert.equal(limiter.consume("client-a", 1_000).allowed, true);
+    assert.equal(limiter.consume("client-b", 1_000).allowed, false);
+
+    for (let count = 0; count < 125; count += 1) {
+      assert.equal(limiter.consume("client-a", 1_000).allowed, true);
+    }
+
+    assert.equal(limiter.consume("client-b", 3_000).allowed, true);
+  });
+
   it("returns a localized 429 and Retry-After header for an over-limit IP", async () => {
     const originalApiKey = process.env.GEMINI_API_KEY;
     const originalBackupKey = process.env.GEMINI_API_KEY_BACKUP;
@@ -136,6 +153,147 @@ describe("sliding-window rate limiter", () => {
         process.env.GEMINI_API_KEY_BACKUP = originalBackupKey;
       }
     }
+  });
+});
+
+describe("hybrid rate limiter", () => {
+  it("uses the bounded in-memory limiter when Upstash is not configured", async () => {
+    let fetchCalls = 0;
+    const limiter = createHybridRateLimiter({
+      limit: 1,
+      windowMs: 60_000,
+      redisUrl: "",
+      redisToken: "",
+      fetcher: async () => {
+        fetchCalls += 1;
+        throw new Error("Unexpected Redis request");
+      },
+    });
+
+    assert.deepStrictEqual(await limiter.consume("client-a", 1_000), {
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    assert.deepStrictEqual(await limiter.consume("client-a", 1_001), {
+      allowed: false,
+      retryAfterSeconds: 60,
+    });
+    assert.equal(fetchCalls, 0);
+  });
+
+  it("uses an atomic Upstash REST sliding window when credentials are configured", async () => {
+    const requestBodies: string[][] = [];
+    const decisions = [
+      [1, 0],
+      [0, 30],
+    ];
+    const limiter = createHybridRateLimiter({
+      limit: 1,
+      windowMs: 60_000,
+      redisUrl: "https://redis.example",
+      redisToken: "test-token",
+      fetcher: async (input, init) => {
+        assert.equal(String(input), "https://redis.example");
+        assert.equal(init?.method, "POST");
+        assert.deepStrictEqual(init?.headers, {
+          Authorization: "Bearer test-token",
+          "Content-Type": "application/json",
+        });
+        requestBodies.push(JSON.parse(String(init?.body)) as string[]);
+        return new Response(JSON.stringify({ result: decisions.shift() }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+
+    assert.deepStrictEqual(await limiter.consume("198.51.100.10", 1_000), {
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    assert.deepStrictEqual(await limiter.consume("198.51.100.10", 1_001), {
+      allowed: false,
+      retryAfterSeconds: 30,
+    });
+    assert.equal(requestBodies.length, 2);
+    assert.equal(requestBodies[0][0], "EVAL");
+    assert.match(
+      requestBodies[0][1],
+      /ZREMRANGEBYSCORE[\s\S]*ZADD[\s\S]*PEXPIRE/u,
+    );
+    assert.equal(requestBodies[0][2], "1");
+    assert.equal(
+      requestBodies[0][3],
+      "rerro:rate-limit:198.51.100.10",
+    );
+    assert.notEqual(requestBodies[0][7], requestBodies[1][7]);
+  });
+
+  it("rejects incomplete Upstash configuration", () => {
+    assert.throws(
+      () =>
+        createHybridRateLimiter({
+          redisUrl: "https://redis.example",
+          redisToken: "",
+        }),
+      /Both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required/u,
+    );
+  });
+
+  it("uses environment credentials and the global fetch implementation", async () => {
+    const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; authorization: string | null }> = [];
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "environment-token";
+    globalThis.fetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        authorization: new Headers(init?.headers).get("Authorization"),
+      });
+      return new Response(JSON.stringify({ result: [1, 0] }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    try {
+      const limiter = createHybridRateLimiter({ limit: 1 });
+      assert.deepStrictEqual(await limiter.consume("client-a", 1_000), {
+        allowed: true,
+        retryAfterSeconds: 0,
+      });
+      assert.deepStrictEqual(calls, [
+        {
+          url: "https://redis.example",
+          authorization: "Bearer environment-token",
+        },
+      ]);
+    } finally {
+      if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+      if (originalToken === undefined) {
+        delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      } else {
+        process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+      }
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("fails closed when the configured Upstash service rejects the request", async () => {
+    const limiter = createHybridRateLimiter({
+      redisUrl: "https://redis.example",
+      redisToken: "test-token",
+      fetcher: async () =>
+        new Response(JSON.stringify({ error: "Rate limit script failed" }), {
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+
+    await assert.rejects(
+      limiter.consume("client-a", 1_000),
+      /Upstash rejected the rate-limit request/u,
+    );
   });
 });
 

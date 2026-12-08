@@ -1,7 +1,7 @@
 import type { IncidentAnalysis } from "./incident-schema";
 
-const SAFETY_TARGET = String.raw`(?:alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+switch)?)`;
-const UNSAFE_VERB = String.raw`(?:mute|silence|unplug|disconnect|snooze|pull\s+the\s+plug\s+on|cut\s+the\s+power\s+to|cut\s+the\s+wire\s+to|take\s+the\s+battery\s+out\s+of)`;
+const SAFETY_TARGET = String.raw`(?:(?:[a-z-]+\s+){0,2})(?:fire alarms?|alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+switch)?|sirens?|sprinklers?|e-stops?|emergency stops?|light curtains?)`;
+const UNSAFE_VERB = String.raw`(?:mute|silenc(?:e|ed|ing)|unplug(?:ged|ging)?|disconnect(?:ed|ing)?|snooze(?:d|s|ing)?|deactivat(?:e|ed|ing)|disarm(?:ed|ing)?|override(?:d|s|ing)?|pull\s+the\s+plug\s+on|cut\s+the\s+power\s+to|cut\s+the\s+wire\s+to|take\s+the\s+battery\s+out\s+of)`;
 const unsafeSafetyControlAction = new RegExp(
   String.raw`\b${UNSAFE_VERB}\s+(?:(?:the|a|an)\s+)?(${SAFETY_TARGET})\b`,
   "iu",
@@ -75,6 +75,7 @@ const ppeRules: SafetyRuleGroup = {
     /\b(?:nahi|nahin)\s+pehn(?:na|ne|ni)\b/iu,
     /\b(?:pehnna|pehenna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
     /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
+    /\bwaste\s+of\s+time\b/iu,
     /\bmat\s+peh(?:n|no|nen)\b/iu,
     /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
     /(?:वापरू नका|वापरू नये|घालू नका|घालू नये|काढा|उतारा|गरज नाही|आवश्यक नाही)/u,
@@ -84,6 +85,7 @@ const ppeRules: SafetyRuleGroup = {
   safeProhibitions: [
     /\b(?:do not|don't|never|must not|should not)\s+(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b/iu,
+    /\b(?:not|never)\s+(?:a\s+)?waste\s+of\s+time\b/iu,
     /(?:काढू नका|उतारू नका|टाळू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಳಸುವುದನ್ನು ನಿಲ್ಲಿಸಬೇಡಿ)/u,
   ],
 };
@@ -100,6 +102,7 @@ const safetyRules: SafetyRuleGroup = {
     /\bno\s+need\s+to\s+(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
     /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
     /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
+    /\bwaste\s+of\s+time\b/iu,
     /\bno\s+need\s+for\b/iu,
     /\b(?:without|skip(?:ping)?)\b.{0,24}\b(?:valid\s+)?(?:work\s+)?permit\b|\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b.{0,24}\bpermit\b/iu,
     /\bbina\b.{0,24}\b(?:loto|lock[\s-]*out|tag[\s-]*out|permit)\b/iu,
@@ -112,6 +115,7 @@ const safetyRules: SafetyRuleGroup = {
   safeProhibitions: [
     /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b/iu,
     /\b(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b.{0,24}\b(?:not|never|prohibited)\b/iu,
+    /\b(?:not|never)\s+(?:a\s+)?waste\s+of\s+time\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|operate|enter|work)\s+without\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:place|install|use)\s+(?:a\s+)?jumper\b/iu,

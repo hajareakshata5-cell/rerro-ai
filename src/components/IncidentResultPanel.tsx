@@ -277,7 +277,7 @@ export default function IncidentResultPanel({
             type="button"
             onClick={previewResponsePlan}
             disabled={isSimulating}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white hover:bg-cyan-600 disabled:opacity-60 print:hidden"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg bg-cyan-800 px-4 py-2 font-semibold text-white hover:bg-cyan-700 disabled:opacity-60 print:hidden"
           >
             <Play aria-hidden="true" size={18} />
             {isSimulating ? copy.simulating : copy.previewResponsePlan}
