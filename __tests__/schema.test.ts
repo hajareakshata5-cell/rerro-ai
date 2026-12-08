@@ -78,6 +78,8 @@ assert.ok(parseIncidentAnalysis(fallback));
 for (const languageCode of supportedLanguageCodes) {
   const localizedFallback = createFallbackAnalysis(languageCode);
   assert.equal(localizedFallback.languageCode, languageCode);
+  assert.equal(localizedFallback.priorityLevel, "HIGH");
+  assert.ok(localizedFallback.overview.trim().length > 0);
   assert.ok(parseIncidentAnalysis(localizedFallback));
 }
 console.log("Passed: deterministic fallback remains schema-valid.");
@@ -90,6 +92,8 @@ assert.equal(detectLanguageCode("कारखान्याला आग ला
 assert.equal(detectLanguageCode("कारखाने में आग लगी"), "hi-IN");
 assert.equal(detectLanguageCode("मध्ये"), "mr-IN");
 assert.equal(detectLanguageCode("में"), "hi-IN");
+assert.equal(detectLanguageCode("पंप मध्ये आग"), "mr-IN");
+assert.equal(detectLanguageCode("पंप में आग"), "hi-IN");
 assert.equal(detectLanguageCode("आहे"), "mr-IN");
 assert.equal(detectLanguageCode("है"), "hi-IN");
 assert.equal(detectLanguageCode("ಕಾರ್ಖಾನೆಯಲ್ಲಿ ಬೆಂಕಿ ಕಾಣಿಸಿಕೊಂಡಿದೆ"), "kn-IN");
@@ -185,6 +189,15 @@ async function verifyRouteAndSecurityHeaders() {
   );
   assert.equal(invalidInput.status, 400);
 
+  const missingLanguageCode = await POST(
+    new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "Industrial pump failure", image: "" }),
+    }),
+  );
+  assert.equal(missingLanguageCode.status, 400);
+
   const malformedJson = await POST(
     new Request("http://localhost/api/generate", {
       method: "POST",
@@ -250,8 +263,29 @@ async function verifyRouteAndSecurityHeaders() {
       /script-src 'self' 'nonce-[A-Za-z0-9+/]+=*' 'strict-dynamic'/,
     );
     assert.match(firstCsp, /style-src 'self' 'nonce-[A-Za-z0-9+/]+=*/);
+    assert.match(firstCsp, /frame-ancestors 'none'/);
     assert.doesNotMatch(firstCsp, /'unsafe-inline'/);
     assert.notEqual(firstCsp, secondCsp);
+    assert.equal(
+      firstProxyResponse.headers.get("X-Content-Type-Options"),
+      "nosniff",
+    );
+    assert.equal(
+      firstProxyResponse.headers.get("Referrer-Policy"),
+      "strict-origin-when-cross-origin",
+    );
+    assert.equal(
+      firstProxyResponse.headers.get("Permissions-Policy"),
+      "camera=(), microphone=(self), geolocation=()",
+    );
+    assert.equal(
+      firstProxyResponse.headers.get("Cross-Origin-Opener-Policy"),
+      "same-origin",
+    );
+    assert.equal(
+      firstProxyResponse.headers.get("Cross-Origin-Resource-Policy"),
+      "same-origin",
+    );
 
     Reflect.set(process.env, "NODE_ENV", "development");
     const developmentCsp =
@@ -400,6 +434,10 @@ async function verifySuccessfulGeminiResponse() {
       );
 
       assert.equal(response.status, 200);
+      assert.equal(
+        response.headers.get("X-RERRO-Analysis-Source"),
+        "live",
+      );
       assert.deepStrictEqual(await response.json(), {
         ...validResponse,
         languageCode,
@@ -626,6 +664,10 @@ async function verifyUnsafeOutputFallback() {
       );
 
       assert.equal(response.status, 200);
+      assert.equal(
+        response.headers.get("X-RERRO-Analysis-Source"),
+        "fallback",
+      );
       assert.deepStrictEqual(
         await response.json(),
         createFallbackAnalysis(unsafeCase.languageCode),
@@ -720,6 +762,10 @@ async function verifyModelFallback() {
     );
 
     assert.equal(response.status, 200);
+    assert.equal(
+      response.headers.get("X-RERRO-Analysis-Source"),
+      "live",
+    );
     assert.deepStrictEqual(await response.json(), validResponse);
     assert.deepStrictEqual(requestedModels, [
       "gemini-3.5-flash-lite",
@@ -781,6 +827,10 @@ async function verifyTimeoutFallback() {
       }),
     );
     assert.equal(response.status, 200);
+    assert.equal(
+      response.headers.get("X-RERRO-Analysis-Source"),
+      "fallback",
+    );
     assert.deepStrictEqual(
       await response.json(),
       createFallbackAnalysis("mr-IN"),

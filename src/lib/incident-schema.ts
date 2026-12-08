@@ -42,7 +42,7 @@ const supportedPriorities = [
   "LOW",
 ] as const;
 
-const isSupportedLanguageCode = (
+export const isSupportedLanguageCode = (
   value: unknown,
 ): value is SupportedLanguageCode =>
   supportedLanguageCodes.some((code) => code === value);

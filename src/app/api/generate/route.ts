@@ -4,6 +4,7 @@ import { createFallbackAnalysis } from "@/lib/fallback-analysis";
 import {
   parseIncidentAnalysis,
   parseIncidentRequest,
+  isSupportedLanguageCode,
   type IncidentAnalysis,
 } from "@/lib/incident-schema";
 
@@ -97,6 +98,19 @@ function requestError(message: string, status: number) {
   );
 }
 
+function analysisResponse(
+  analysis: IncidentAnalysis,
+  source: "live" | "fallback",
+) {
+  return NextResponse.json(analysis, {
+    status: 200,
+    headers: {
+      ...RESPONSE_HEADERS,
+      "X-RERRO-Analysis-Source": source,
+    },
+  });
+}
+
 export async function POST(req: Request) {
   const contentType = req.headers
     .get("content-type")
@@ -123,8 +137,15 @@ export async function POST(req: Request) {
     return requestError("Invalid JSON format", 400);
   }
 
+  const requestedLanguageCode =
+    typeof requestData === "object" &&
+    requestData !== null &&
+    !Array.isArray(requestData) &&
+    "languageCode" in requestData
+      ? requestData.languageCode
+      : undefined;
   const incident = parseIncidentRequest(requestData);
-  if (!incident) {
+  if (!incident || !isSupportedLanguageCode(requestedLanguageCode)) {
     return requestError("Invalid incident input", 400);
   }
 
@@ -264,16 +285,17 @@ Use "${incident.languageCode}" as the exact languageCode and write all user-faci
             console.warn(
               "Unsafe AI safety guidance rejected; returning localized fallback.",
             );
-            return NextResponse.json(
+            return analysisResponse(
               createFallbackAnalysis(incident.languageCode),
-              { status: 200, headers: RESPONSE_HEADERS },
+              "fallback",
             );
           }
 
-          return NextResponse.json(analysis, {
-            status: 200,
-            headers: RESPONSE_HEADERS,
-          });
+          if (analysis.languageCode !== incident.languageCode) {
+            throw new Error("AI response language did not match the request");
+          }
+
+          return analysisResponse(analysis, "live");
         } catch (error: unknown) {
           lastError = error instanceof Error ? error.message : String(error);
           console.warn(`Attempt ${attempt} failed with ${model}:`, lastError);
@@ -297,8 +319,8 @@ Use "${incident.languageCode}" as the exact languageCode and write all user-faci
     if (Date.now() >= requestDeadline) break;
   }
 
-  return NextResponse.json(createFallbackAnalysis(incident.languageCode), {
-    status: 200,
-    headers: RESPONSE_HEADERS,
-  });
+  return analysisResponse(
+    createFallbackAnalysis(incident.languageCode),
+    "fallback",
+  );
 }

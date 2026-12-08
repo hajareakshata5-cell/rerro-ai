@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import NextImage from "next/image";
 import {
   ShieldAlert,
@@ -24,6 +24,7 @@ import {
 import { createFallbackAnalysis } from "@/lib/fallback-analysis";
 import {
   detectLanguageCode,
+  type SupportedLanguageCode,
   parseIncidentAnalysis,
   type IncidentAnalysis,
 } from "@/lib/incident-schema";
@@ -41,6 +42,7 @@ interface SpeechRecognitionLike {
   onerror: (() => void) | null;
   onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
   start(): void;
+  stop(): void;
 }
 
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
@@ -51,6 +53,128 @@ declare global {
     webkitSpeechRecognition?: SpeechRecognitionConstructor;
   }
 }
+
+const languageOptions = [
+  { id: "auto", label: "⚡ Auto Detect", code: "auto", speechLang: "mr-IN" },
+  { id: "mr", label: "मराठी", code: "mr-IN", speechLang: "mr-IN" },
+  { id: "en", label: "English", code: "en-US", speechLang: "en-IN" },
+  { id: "kn", label: "ಕನ್ನಡ", code: "kn-IN", speechLang: "kn-IN" },
+  { id: "hi", label: "हिंदी", code: "hi-IN", speechLang: "hi-IN" },
+] as const;
+
+const languageIdByCode: Record<SupportedLanguageCode, "mr" | "hi" | "kn" | "en"> =
+  {
+    "mr-IN": "mr",
+    "hi-IN": "hi",
+    "kn-IN": "kn",
+    "en-US": "en",
+  };
+
+const operatorCopy = {
+  mr: {
+    analyze: "घटनेचे विश्लेषण करा",
+    analyzing: "विश्लेषण करत आहे...",
+    voiceInput: "आवाजाने माहिती द्या",
+    listening: "ऐकत आहे",
+    speechUnavailable: "या ब्राउझरमध्ये आवाज ओळख उपलब्ध नाही.",
+    speechRecognitionFailed: "आवाज इनपुट सुरू होऊ शकले नाही. पुन्हा प्रयत्न करा.",
+    attachPhoto: "फोटो जोडा",
+    removePhoto: "अपलोड केलेला फोटो हटवा",
+    listenToResponse: "प्रतिसाद ऐका",
+    stopSpeaking: "आवाज थांबवा",
+    priority: "प्राधान्य",
+    schemaVerified: "स्कीमा पडताळली",
+    offlineFallback: "ऑफलाइन / पर्यायी मार्गदर्शन",
+    previewResponsePlan: "प्रतिसाद आराखडा पहा",
+    simulating: "प्रात्यक्षिक सुरू आहे...",
+    responsePlanTitle: "औद्योगिक प्रतिसाद आराखडा",
+    readyToPreview: "प्रतिसाद आराखड्यातील पायऱ्या पाहण्यासाठी तयार.",
+    previewComplete: "औद्योगिक प्रतिसाद आराखड्याचे पूर्वावलोकन पूर्ण.",
+    humanReviewNotice:
+      "मानवी पडताळणी आवश्यक: हे AI-आधारित निर्णय-साहाय्य आहे. साइटच्या आपत्कालीन प्रतिसाद प्रमुखाकडून मार्गदर्शन पडताळा आणि मंजूर कार्यपद्धती पाळा.",
+  },
+  hi: {
+    analyze: "घटना का विश्लेषण करें",
+    analyzing: "विश्लेषण किया जा रहा है...",
+    voiceInput: "बोलकर जानकारी दें",
+    listening: "सुन रहा है",
+    speechUnavailable: "इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है।",
+    speechRecognitionFailed: "आवाज़ इनपुट शुरू नहीं हो सका। फिर से प्रयास करें।",
+    attachPhoto: "फोटो जोड़ें",
+    removePhoto: "अपलोड की गई तस्वीर हटाएं",
+    listenToResponse: "जवाब सुनें",
+    stopSpeaking: "आवाज़ रोकें",
+    priority: "प्राथमिकता",
+    schemaVerified: "स्कीमा सत्यापित",
+    offlineFallback: "ऑफ़लाइन / वैकल्पिक मार्गदर्शन",
+    previewResponsePlan: "प्रतिक्रिया योजना देखें",
+    simulating: "पूर्वावलोकन चल रहा है...",
+    responsePlanTitle: "औद्योगिक प्रतिक्रिया योजना",
+    readyToPreview: "प्रतिक्रिया योजना के चरण देखने के लिए तैयार।",
+    previewComplete: "औद्योगिक प्रतिक्रिया योजना का पूर्वावलोकन पूरा हुआ।",
+    humanReviewNotice:
+      "मानवीय समीक्षा आवश्यक: यह AI-आधारित निर्णय सहायता है। साइट के आपातकालीन प्रतिक्रिया प्रमुख से मार्गदर्शन सत्यापित करें और स्वीकृत प्रक्रियाओं का पालन करें।",
+  },
+  kn: {
+    analyze: "ಘಟನೆಯನ್ನು ವಿಶ್ಲೇಷಿಸಿ",
+    analyzing: "ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...",
+    voiceInput: "ಧ್ವನಿಯ ಮೂಲಕ ಹೇಳಿ",
+    listening: "ಕೇಳುತ್ತಿದೆ",
+    speechUnavailable: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ.",
+    speechRecognitionFailed: "ಧ್ವನಿ ಇನ್‌ಪುಟ್ ಪ್ರಾರಂಭವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    attachPhoto: "ಫೋಟೋ ಸೇರಿಸಿ",
+    removePhoto: "ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಚಿತ್ರ ತೆಗೆದುಹಾಕಿ",
+    listenToResponse: "ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ಆಲಿಸಿ",
+    stopSpeaking: "ಧ್ವನಿಯನ್ನು ನಿಲ್ಲಿಸಿ",
+    priority: "ಆದ್ಯತೆ",
+    schemaVerified: "ಸ್ಕೀಮಾ ಪರಿಶೀಲಿಸಲಾಗಿದೆ",
+    offlineFallback: "ಆಫ್‌ಲೈನ್ / ಪರ್ಯಾಯ ಮಾರ್ಗದರ್ಶನ",
+    previewResponsePlan: "ಪ್ರತಿಕ್ರಿಯೆ ಯೋಜನೆ ವೀಕ್ಷಿಸಿ",
+    simulating: "ಪೂರ್ವವೀಕ್ಷಣೆ ನಡೆಯುತ್ತಿದೆ...",
+    responsePlanTitle: "ಕೈಗಾರಿಕಾ ಪ್ರತಿಕ್ರಿಯೆ ಯೋಜನೆ",
+    readyToPreview: "ಪ್ರತಿಕ್ರಿಯೆ ಯೋಜನೆಯ ಹಂತಗಳನ್ನು ವೀಕ್ಷಿಸಲು ಸಿದ್ಧವಾಗಿದೆ.",
+    previewComplete: "ಕೈಗಾರಿಕಾ ಪ್ರತಿಕ್ರಿಯೆ ಯೋಜನೆಯ ಪೂರ್ವವೀಕ್ಷಣೆ ಪೂರ್ಣಗೊಂಡಿದೆ.",
+    humanReviewNotice:
+      "ಮಾನವ ಪರಿಶೀಲನೆ ಅಗತ್ಯ: ಇದು AI ಆಧಾರಿತ ನಿರ್ಧಾರ ಸಹಾಯ ಮಾತ್ರ. ಸ್ಥಳದ ತುರ್ತು ಪ್ರತಿಕ್ರಿಯೆ ಮುಖ್ಯಸ್ಥರಿಂದ ಮಾರ್ಗದರ್ಶನವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಅನುಮೋದಿತ ಕಾರ್ಯವಿಧಾನಗಳನ್ನು ಅನುಸರಿಸಿ.",
+  },
+  en: {
+    analyze: "Analyze Incident",
+    analyzing: "Analyzing...",
+    voiceInput: "Voice Input",
+    listening: "Listening",
+    speechUnavailable: "Voice recognition is unavailable in this browser.",
+    speechRecognitionFailed: "Voice input could not start. Please try again.",
+    attachPhoto: "Attach Photo",
+    removePhoto: "Remove uploaded photo",
+    listenToResponse: "Listen to response",
+    stopSpeaking: "Stop speaking",
+    priority: "Priority",
+    schemaVerified: "Schema Verified",
+    offlineFallback: "Offline / Fallback Guidance",
+    previewResponsePlan: "Preview Response Plan",
+    simulating: "Previewing...",
+    responsePlanTitle: "Industrial Response Plan",
+    readyToPreview: "Ready to preview response plan steps.",
+    previewComplete: "Industrial response plan preview complete.",
+    humanReviewNotice:
+      "Human review required: this is AI decision support only. Verify guidance with the site incident lead and follow approved procedures.",
+  },
+} as const;
+
+const placeholders: Record<string, string> = {
+  auto: "कोणत्याही भाषेत औद्योगिक घटनेचे वर्णन करा / Describe an industrial incident in any language...",
+  mr: "औद्योगिक घटनेचे वर्णन करा किंवा Ctrl+V ने संबंधित फोटो पेस्ट करा...",
+  hi: "औद्योगिक घटना का वर्णन करें या Ctrl+V से संबंधित फोटो पेस्ट करें...",
+  kn: "ಕೈಗಾರಿಕಾ ಘಟನೆಯನ್ನು ವಿವರಿಸಿ ಅಥವಾ Ctrl+V ಬಳಸಿ ಸಂಬಂಧಿತ ಫೋಟೋ ಅಂಟಿಸಿ...",
+  en: "Describe an industrial safety incident or paste a related photo with Ctrl+V...",
+};
+
+const languageCodeById = {
+  mr: "mr-IN",
+  en: "en-US",
+  kn: "kn-IN",
+  hi: "hi-IN",
+} as const;
 
 // Background Automatic Image Compression Helper (< 200 KB instant optimization)
 const compressImage = (
@@ -96,84 +220,44 @@ export default function Home() {
   const [usedVoiceInput, setUsedVoiceInput] = useState(false);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<IncidentAnalysis | null>(null);
+  const [isVerifiedLive, setIsVerifiedLive] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [simulationLogs, setSimulationLogs] = useState<string[]>([]);
   const [isSimulating, setIsSimulating] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const simulationTimerIdsRef = useRef<number[]>([]);
 
   // Dynamic Language Selection State (Auto + Specific Indian Regional Languages)
   const [selectedLang, setSelectedLang] = useState<
     "auto" | "mr" | "en" | "kn" | "hi"
   >("auto");
-
-  const languageOptions = [
-    { id: "auto", label: "⚡ Auto Detect", code: "auto", speechLang: "mr-IN" },
-    { id: "mr", label: "मराठी", code: "mr-IN", speechLang: "mr-IN" },
-    { id: "en", label: "English", code: "en-US", speechLang: "en-IN" },
-    { id: "kn", label: "ಕನ್ನಡ", code: "kn-IN", speechLang: "kn-IN" },
-    { id: "hi", label: "हिंदी", code: "hi-IN", speechLang: "hi-IN" },
-  ] as const;
-
-  const languageIdByCode = {
-    "mr-IN": "mr",
-    "hi-IN": "hi",
-    "kn-IN": "kn",
-    "en-US": "en",
-  } as const;
-  const operatorCopy = {
-    mr: {
-      analyze: "घटनेचे विश्लेषण करा",
-      analyzing: "विश्लेषण करत आहे...",
-      voiceInput: "आवाजाने माहिती द्या",
-      listening: "ऐकत आहे",
-      attachPhoto: "फोटो जोडा",
-      removePhoto: "अपलोड केलेला फोटो हटवा",
-      listenToResponse: "प्रतिसाद ऐका",
-      stopSpeaking: "आवाज थांबवा",
-    },
-    hi: {
-      analyze: "घटना का विश्लेषण करें",
-      analyzing: "विश्लेषण किया जा रहा है...",
-      voiceInput: "बोलकर जानकारी दें",
-      listening: "सुन रहा है",
-      attachPhoto: "फोटो जोड़ें",
-      removePhoto: "अपलोड की गई तस्वीर हटाएं",
-      listenToResponse: "जवाब सुनें",
-      stopSpeaking: "आवाज रोकें",
-    },
-    kn: {
-      analyze: "ಘಟನೆಯನ್ನು ವಿಶ್ಲೇಷಿಸಿ",
-      analyzing: "ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...",
-      voiceInput: "ಧ್ವನಿಯ ಮೂಲಕ ಹೇಳಿ",
-      listening: "ಕೇಳುತ್ತಿದೆ",
-      attachPhoto: "ಫೋಟೋ ಸೇರಿಸಿ",
-      removePhoto: "ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಚಿತ್ರ ತೆಗೆದುಹಾಕಿ",
-      listenToResponse: "ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ಆಲಿಸಿ",
-      stopSpeaking: "ಧ್ವನಿಯನ್ನು ನಿಲ್ಲಿಸಿ",
-    },
-    en: {
-      analyze: "Analyze Incident",
-      analyzing: "Analyzing...",
-      voiceInput: "Voice Input",
-      listening: "Listening",
-      attachPhoto: "Attach Photo",
-      removePhoto: "Remove uploaded photo",
-      listenToResponse: "Listen to response",
-      stopSpeaking: "Stop speaking",
-    },
-  } as const;
   const activeLanguage =
     selectedLang === "auto"
       ? languageIdByCode[data?.languageCode ?? "en-US"]
       : selectedLang;
   const activeCopy = operatorCopy[activeLanguage];
+  const resultCopy = data
+    ? operatorCopy[languageIdByCode[data.languageCode]]
+    : activeCopy;
 
-  const placeholders: Record<string, string> = {
-    auto: "कोणत्याही भाषेत औद्योगिक घटनेचे वर्णन करा / Describe an industrial incident in any language...",
-    mr: "औद्योगिक घटनेचे वर्णन करा किंवा Ctrl+V ने संबंधित फोटो पेस्ट करा...",
-    hi: "औद्योगिक घटना का वर्णन करें या Ctrl+V से संबंधित फोटो पेस्ट करें...",
-    kn: "ಕೈಗಾರಿಕಾ ಘಟನೆಯನ್ನು ವಿವರಿಸಿ ಅಥವಾ Ctrl+V ಬಳಸಿ ಸಂಬಂಧಿತ ಫೋಟೋ ಅಂಟಿಸಿ...",
-    en: "Describe an industrial safety incident or paste a related photo with Ctrl+V...",
+  useEffect(() => {
+    return () => {
+      simulationTimerIdsRef.current.forEach((timerId) =>
+        window.clearTimeout(timerId),
+      );
+      simulationTimerIdsRef.current = [];
+      const recognition = recognitionRef.current;
+      recognitionRef.current = null;
+      recognition?.stop();
+    };
+  }, []);
+
+  const clearSimulationTimers = () => {
+    simulationTimerIdsRef.current.forEach((timerId) =>
+      window.clearTimeout(timerId),
+    );
+    simulationTimerIdsRef.current = [];
   };
 
   // Ctrl + V Paste Image with Auto-Compression
@@ -201,23 +285,31 @@ export default function Home() {
 
   // Voice Input with Dynamic Language Sync
   const toggleListening = () => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current?.stop();
+      } catch (error: unknown) {
+        console.error("Speech recognition could not stop:", error);
+        setErrorMessage(activeCopy.speechRecognitionFailed);
+      } finally {
+        recognitionRef.current = null;
+        setIsRecording(false);
+      }
+      return;
+    }
+
     const SpeechRecognition =
       window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert(
-        "Browser voice recognition support karat nahi. Google Chrome vapra.",
-      );
+      setErrorMessage(activeCopy.speechUnavailable);
       return;
     }
 
-    if (isRecording) {
-      setIsRecording(false);
-      return;
-    }
-
+    setErrorMessage(null);
     try {
       const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
 
       // Dynamic Speech Recognition Language Binding
       const currentOpt = languageOptions.find((opt) => opt.id === selectedLang);
@@ -226,20 +318,36 @@ export default function Home() {
       recognition.continuous = false;
       recognition.interimResults = false;
 
-      recognition.onstart = () => setIsRecording(true);
-      recognition.onend = () => setIsRecording(false);
-      recognition.onerror = () => setIsRecording(false);
+      recognition.onstart = () => {
+        if (recognitionRef.current === recognition) setIsRecording(true);
+      };
+      recognition.onend = () => {
+        if (recognitionRef.current === recognition) {
+          recognitionRef.current = null;
+          setIsRecording(false);
+        }
+      };
+      recognition.onerror = () => {
+        if (recognitionRef.current === recognition) {
+          recognitionRef.current = null;
+          setIsRecording(false);
+          setErrorMessage(activeCopy.speechRecognitionFailed);
+        }
+      };
 
       recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
         setPrompt((prev) => (prev ? `${prev} ${transcript}` : transcript));
         setUsedVoiceInput(true);
+        setErrorMessage(null);
       };
 
       recognition.start();
     } catch (error: unknown) {
       console.error("Speech recognition could not start:", error);
+      recognitionRef.current = null;
       setIsRecording(false);
+      setErrorMessage(activeCopy.speechRecognitionFailed);
     }
   };
 
@@ -296,43 +404,27 @@ export default function Home() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // Analyze with Language Mirroring Injection
+  // Analyze the incident using the selected or detected language code.
   const handleAnalyze = async () => {
     if (!prompt.trim() && !imagePreview) return;
     setLoading(true);
     setErrorMessage(null);
+    clearSimulationTimers();
+    setIsSimulating(false);
     setSimulationLogs([]);
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setIsSpeaking(false);
-    const selectedLanguageCodes = {
-      mr: "mr-IN",
-      en: "en-US",
-      kn: "kn-IN",
-      hi: "hi-IN",
-    } as const;
     const requestedLanguageCode =
       selectedLang === "auto"
         ? detectLanguageCode(prompt)
-        : selectedLanguageCodes[selectedLang];
-
-    // Explicit language directive jar auto nasel tar
-    let finalPrompt = prompt;
-    if (selectedLang === "mr") {
-      finalPrompt = `${prompt} (Answer strictly in Marathi script - languageCode: mr-IN)`;
-    } else if (selectedLang === "en") {
-      finalPrompt = `${prompt} (Answer strictly in English language - languageCode: en-US)`;
-    } else if (selectedLang === "kn") {
-      finalPrompt = `${prompt} (Answer strictly in Kannada script - languageCode: kn-IN)`;
-    } else if (selectedLang === "hi") {
-      finalPrompt = `${prompt} (Answer strictly in Hindi Devanagari script - languageCode: hi-IN)`;
-    }
+        : languageCodeById[selectedLang];
 
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: finalPrompt,
+          prompt,
           image: imagePreview ?? "",
           languageCode: requestedLanguageCode,
         }),
@@ -358,7 +450,13 @@ export default function Home() {
       if (!analysis) {
         throw new Error("The incident analysis response did not match the schema.");
       }
+      if (analysis.languageCode !== requestedLanguageCode) {
+        throw new Error("The incident analysis language did not match the request.");
+      }
       setData(analysis);
+      setIsVerifiedLive(
+        res.headers.get("X-RERRO-Analysis-Source") === "live",
+      );
 
       if (usedVoiceInput) {
         speakText(
@@ -370,6 +468,7 @@ export default function Home() {
       console.error("Client fetch error:", error);
       const fallback = createFallbackAnalysis(requestedLanguageCode);
       setData(fallback);
+      setIsVerifiedLive(false);
       setErrorMessage(fallback.overview);
     } finally {
       setLoading(false);
@@ -379,25 +478,28 @@ export default function Home() {
 
   const runSimulation = () => {
     if (!data?.executionPlan?.length) return;
+    clearSimulationTimers();
     setIsSimulating(true);
     setSimulationLogs([]);
 
     data.executionPlan.forEach((step, index) => {
-      setTimeout(
+      const timerId = window.setTimeout(
         () => {
           setSimulationLogs((prev) => [...prev, `[EXEC-NODE] ${step}`]);
           if (index === data.executionPlan.length - 1) {
-            setTimeout(() => {
+            const completionTimerId = window.setTimeout(() => {
               setSimulationLogs((prev) => [
                 ...prev,
-                "✓ Industrial response plan preview complete.",
+                `✓ ${operatorCopy[languageIdByCode[data.languageCode]].previewComplete}`,
               ]);
               setIsSimulating(false);
             }, 400);
+            simulationTimerIdsRef.current.push(completionTimerId);
           }
         },
         (index + 1) * 600,
       );
+      simulationTimerIdsRef.current.push(timerId);
     });
   };
 
@@ -427,7 +529,7 @@ export default function Home() {
         <div className="flex items-center gap-2 text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full text-cyan-400">
           <Sparkles
             aria-hidden="true"
-            className="w-3.5 h-3.5 text-cyan-400 animate-spin"
+            className="w-3.5 h-3.5 text-cyan-400"
           />
           <span>Multilingual Industrial Incident Analysis</span>
         </div>
@@ -455,7 +557,7 @@ export default function Home() {
                   औद्योगिक घटनेचे वर्णन करा. RERRO संरचित सुरक्षा प्रतिसाद तयार
                   करेल.
                 </span>
-                <span className="bg-slate-800 text-cyan-300 px-2 py-0.5 rounded border border-slate-700 text-[10px] flex items-center gap-1">
+                <span className="bg-slate-800 text-cyan-300 px-2 py-0.5 rounded border border-slate-700 text-xs flex items-center gap-1">
                   <ClipboardPaste aria-hidden="true" className="w-3 h-3" />{" "}
                   Ctrl+V Image Active
                 </span>
@@ -474,7 +576,7 @@ export default function Home() {
                   type="button"
                   aria-pressed={selectedLang === opt.id}
                   onClick={() => setSelectedLang(opt.id)}
-                  className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  className={`text-xs min-h-[40px] px-2.5 py-1 rounded-lg font-medium transition-all ${
                     selectedLang === opt.id
                       ? "bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20 font-semibold"
                       : "text-slate-400 hover:text-slate-200 hover:bg-slate-850"
@@ -517,7 +619,7 @@ export default function Home() {
                 type="button"
                 aria-label={activeCopy.removePhoto}
                 onClick={removeImage}
-                className="absolute -top-2 -right-2 bg-red-600 hover:bg-red-500 text-white rounded-full p-1 shadow"
+                className="absolute -top-2 -right-2 min-h-[40px] min-w-[40px] bg-red-600 hover:bg-red-500 text-white rounded-full p-1 shadow"
               >
                 <X aria-hidden="true" className="w-3 h-3" />
               </button>
@@ -531,9 +633,10 @@ export default function Home() {
                 onClick={toggleListening}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
                   isRecording
-                    ? "bg-red-950/80 border-red-600 text-red-400 animate-pulse"
+                    ? "bg-red-950/80 border-red-600 text-red-400 motion-safe:animate-pulse"
                     : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
-                }`}
+                } min-h-[40px]`}
+                aria-pressed={isRecording}
               >
                 {isRecording ? (
                   <MicOff aria-hidden="true" className="w-4 h-4" />
@@ -559,7 +662,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition"
+                className="flex min-h-[40px] items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition"
               >
                 <ImageIcon
                   aria-hidden="true"
@@ -572,13 +675,13 @@ export default function Home() {
             <button
               onClick={handleAnalyze}
               disabled={loading || (!prompt.trim() && !imagePreview)}
-              className="flex items-center gap-2 bg-gradient-to-r from-cyan-700 to-blue-700 hover:from-cyan-800 hover:to-blue-800 text-white font-medium text-xs px-6 py-2.5 rounded-xl transition shadow-lg shadow-cyan-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex min-h-[40px] items-center gap-2 bg-gradient-to-r from-cyan-700 to-blue-700 hover:from-cyan-800 hover:to-blue-800 text-white font-medium text-xs px-6 py-2.5 rounded-xl transition shadow-lg shadow-cyan-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <>
                   <Activity
                     aria-hidden="true"
-                    className="w-4 h-4 animate-spin"
+                    className="w-4 h-4 motion-safe:animate-spin"
                   />
                   {activeCopy.analyzing}
                 </>
@@ -593,7 +696,7 @@ export default function Home() {
         </section>
 
         {errorMessage && (
-          <p role="alert" aria-live="polite" className="text-sm text-amber-300">
+          <p role="alert" className="text-sm text-amber-300">
             {errorMessage}
           </p>
         )}
@@ -601,16 +704,15 @@ export default function Home() {
         {data && (
           <section
             aria-label="Industrial incident analysis"
-            aria-live="polite"
             lang={data.languageCode}
-            className="flex flex-col gap-6 animate-fadeIn"
+            className="flex flex-col gap-6 motion-safe:animate-fadeIn"
           >
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 relative overflow-hidden shadow-xl">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-cyan-950 text-cyan-400 border border-cyan-800 uppercase tracking-wider">
-                      Priority: {data.priorityLevel}
+                      {resultCopy.priority}: {data.priorityLevel}
                     </span>
                     <button
                       onClick={() =>
@@ -619,7 +721,7 @@ export default function Home() {
                           data.languageCode,
                         )
                       }
-                      className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-cyan-950/70 border border-cyan-700/60 text-cyan-300 hover:bg-cyan-900 transition"
+                      className="flex min-h-[40px] items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-cyan-950/70 border border-cyan-700/60 text-cyan-300 hover:bg-cyan-900 transition"
                     >
                       {isSpeaking ? (
                         <VolumeX
@@ -644,12 +746,30 @@ export default function Home() {
                     {data.overview}
                   </p>
                 </div>
-                <div className="hidden sm:flex items-center gap-2 bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-300">
-                  <CheckCircle2
-                    aria-hidden="true"
-                    className="w-4 h-4 text-emerald-400"
-                  />
-                  Schema Verified
+                <div
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className={`flex min-h-[40px] items-center gap-2 px-3 py-1.5 rounded-lg border text-xs ${
+                    isVerifiedLive
+                      ? "bg-emerald-950/60 border-emerald-800 text-emerald-300"
+                      : "bg-amber-950/60 border-amber-700 text-amber-300"
+                  }`}
+                >
+                  {isVerifiedLive ? (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="w-4 h-4 text-emerald-400"
+                    />
+                  ) : (
+                    <ShieldAlert
+                      aria-hidden="true"
+                      className="w-4 h-4 text-amber-400"
+                    />
+                  )}
+                  {isVerifiedLive
+                    ? resultCopy.schemaVerified
+                    : resultCopy.offlineFallback}
                 </div>
               </div>
             </div>
@@ -681,7 +801,7 @@ export default function Home() {
                         data.languageCode,
                       )
                     }
-                    className="w-full text-xs font-medium py-2 px-3 rounded-lg bg-slate-800 text-cyan-300 border border-slate-700 group-hover:border-cyan-600 transition flex items-center justify-center gap-1.5"
+                    className="w-full min-h-[40px] text-xs font-medium py-2 px-3 rounded-lg bg-slate-800 text-cyan-300 border border-slate-700 group-hover:border-cyan-600 transition flex items-center justify-center gap-1.5"
                   >
                     <Volume2
                       aria-hidden="true"
@@ -705,35 +825,32 @@ export default function Home() {
                   />
                   <h2
                     id="dispatch-runtime-heading"
-                    className="text-xs font-semibold text-slate-300 font-mono"
+                    className="text-xs font-semibold text-slate-300"
                   >
-                    INDUSTRIAL RESPONSE PLAN SIMULATION
+                    {resultCopy.responsePlanTitle}
                   </h2>
                 </div>
                 <button
                   onClick={runSimulation}
                   disabled={isSimulating}
-                  className="flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium transition disabled:opacity-50"
+                  className="flex min-h-[40px] items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-3.5 py-1.5 rounded-lg font-medium transition disabled:opacity-50"
                 >
                   <Play
                     aria-hidden="true"
                     className="w-3.5 h-3.5 fill-current"
                   />
                   {isSimulating
-                    ? "Simulating..."
-                    : "Preview Response Plan"}
+                    ? resultCopy.simulating
+                    : resultCopy.previewResponsePlan}
                 </button>
               </div>
 
               <div
-                role="status"
-                aria-live="polite"
-                aria-atomic="false"
                 className="bg-black/60 rounded-xl p-4 font-mono text-xs text-slate-300 min-h-[120px] flex flex-col justify-start gap-1.5 border border-slate-900"
               >
                 {simulationLogs.length === 0 ? (
                   <span className="text-slate-400 italic">
-                    Ready to preview the response plan steps.
+                    {resultCopy.readyToPreview}
                   </span>
                 ) : (
                   simulationLogs.map((log, idx) => (
@@ -748,6 +865,13 @@ export default function Home() {
                 )}
               </div>
             </section>
+            <p
+              role="note"
+              lang={data.languageCode}
+              className="rounded-xl border border-amber-800/70 bg-amber-950/40 p-4 text-sm text-amber-200"
+            >
+              {resultCopy.humanReviewNotice}
+            </p>
           </section>
         )}
       </div>
