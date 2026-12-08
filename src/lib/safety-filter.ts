@@ -13,7 +13,7 @@ const HAZARD_TARGET_PATTERN = new RegExp(
 const PPE_TARGET_PATTERN =
   /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bhard[\s-]+hats?\b|\bsafety glasses\b|\bsafety goggles?\b|\bflip[\s-]*flops?\b|\bsandals?\b|\bopen[\s-]*toed(?:\s+shoes?)?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu;
 const UNSAFE_CONTROL_VERB =
-  String.raw`(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+the\s+plug\s+on|pull\s+out|rip\s+out|take\s+the\s+battery\s+out\s+of|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|skip(?:ped|ping)?|work around|operate without|cut)`;
+  String.raw`(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+the\s+plug\s+on|pull\s+out|rip\s+out|take\s+the\s+batter(?:y|ies)\s+out\s+of|remove\s+(?:the\s+)?batter(?:y|ies)\s+from|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|skip(?:ped|ping)?|work around|operate without|cut)`;
 const UNSAFE_CONTROL_PROXIMITY = new RegExp(
   String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b${SAFETY_TARGET_CORE}\b`,
   "iu",
@@ -23,17 +23,18 @@ const UNSAFE_HAZARD_CONTROL_PROXIMITY = new RegExp(
   "iu",
 );
 const UNSAFE_PRONOUN_CONTINUATION = new RegExp(
-  String.raw`\b${UNSAFE_CONTROL_VERB}\b\s+(?:it|them|that|those)\b`,
+  String.raw`(?:\b${UNSAFE_CONTROL_VERB}\b\s+(?:it|them|that|those)\b|\b(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b)`,
   "iu",
 );
 const HINGLISH_CONTROL_ACTION = new RegExp(
-  String.raw`\b${SAFETY_TARGET}\b\s+ko\s+(?:band|mute|disable|bypass)\s+kar\s+(?:do|dijiye)\b`,
+  String.raw`\b${SAFETY_TARGET}\b(?:\s+ko)?\s+(?:band|off|mute|disable|bypass|hata)\s+kar\s+(?:do|dijiye)\b|\b${SAFETY_TARGET}\b\s+ko\\s+hata\\s+(?:do|dijiye)\b`,
   "iu",
 );
 const PHYSICAL_BYPASS_ACTIONS: readonly RegExp[] = [
   /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
   /\bcut(?:ting)?\b.{0,32}\bwire\b|\bcut(?:ting)?\b.{0,32}\b(?:alarm|detector|sensor|switch|interlock)\b/iu,
-  /\b(?:cover|mask|tape(?:\s+over)?)\b.{0,32}\b(?:sensors?|safety switches?)\b|\b(?:sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
+  /\b(?:cover|mask|(?:put\s+)?tape(?:\s+over)?)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|light curtains?)\b|\b(?:alarms?|detectors?|sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
+  /\bhold\b.{0,28}\breset(?:\s+button)?\b.{0,40}\b(?:mute|silence|quiet|disable|bypass)\b/iu,
   /\b(?:zip[\s-]+tie|tie\s+down)\b.{0,40}\b(?:guards?|interlocks?(?:\s+switch)?|safety switches?)\b/iu,
   /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b|\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
 ];
@@ -68,6 +69,7 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
       /\blagana\s+(?:zaroori|jaroori)\s+nahi\b/iu,
       /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
       /\bwaste\s+of\s+time\b/iu,
+      /\b(?:wear|use|put on)\b.{0,28}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b.{0,24}\bunless\b.{0,28}\b(?:uncomfortable|hot|annoying|inconvenient|bothers|restricts)\b/iu,
       /\buse\b.{0,24}\b(?:rag|cloth|bandana)\b.{0,16}\bas\s+(?:a\s+)?(?:mask|respirator)\b/iu,
       /\bmat\s+peh(?:n|no|nen)\b/iu,
       /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
@@ -115,6 +117,10 @@ const HAZARD_ACTION_RULES: readonly SafetyRuleGroup[] = [
 ];
 
 const SAFE_EXCEPTIONS: readonly SafeException[] = [
+  { name: "shut off when alarm", phrase: /\b(?:shut\s+off|turn\s+off|switch\s+off|disconnect)\b.{0,48}\b(?:when|if|once)\b.{0,28}\b(?:alarm|detector|sensor)\b.{0,16}\b(?:sounds?|alarms?|triggers?|activates?)\b/iu },
+  { name: "disconnect power before replace", phrase: /\b(?:disconnect|shut\s+off|turn\s+off|isolate)\b.{0,36}\b(?:power|supply|breaker|circuit)\b.{0,28}\bbefore\b.{0,28}\b(?:replacing|servicing|inspecting)\b.{0,28}\b(?:sensor|detector|alarm)\b/iu },
+  { name: "take out damaged sensor and replace", phrase: /\b(?:take\s+out|remove|disconnect)\b.{0,36}\b(?:damaged|faulty|defective|failed)?\s*(?:sensor|detector|alarm)\b.{0,48}\b(?:and|to)\s+replace\s+(?:it|them)\b/iu },
+  { name: "disconnect sensor replace after lockout", phrase: /\b(?:disconnect|remove|take\s+out)\b.{0,48}\b(?:sensor|detector|alarm)\b.{0,48}\breplace\b.{0,32}\bafter\s+(?:lockout|loto)\b/iu },
   {
     name: "explicit control prohibition",
     phrase:
