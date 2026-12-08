@@ -10,7 +10,6 @@ import { validateAndDecodeImage } from "../../../lib/image-validation.ts";
 import {
   createHybridRateLimiter,
   getRateLimitMessage,
-  type RateLimitDecision,
 } from "../../../lib/rate-limit.ts";
 import { containsUnsafeSafetyAdvice } from "../../../lib/safety-filter.ts";
 
@@ -22,20 +21,13 @@ const MODEL_CANDIDATES = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
 ] as const;
-let rateLimiter: ReturnType<typeof createHybridRateLimiter> | undefined;
+const rateLimiter = createHybridRateLimiter({ limit: 15, windowMs: 60_000 });
 const RESPONSE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
 };
 const aiClientsByApiKey = new Map<string, GoogleGenAI>();
-
-function getRateLimiter(): ReturnType<typeof createHybridRateLimiter> {
-  if (!rateLimiter) {
-    rateLimiter = createHybridRateLimiter({ limit: 15, windowMs: 60_000 });
-  }
-  return rateLimiter;
-}
 
 function getGeminiClient(apiKey: string): GoogleGenAI {
   const cachedClient = aiClientsByApiKey.get(apiKey);
@@ -115,7 +107,7 @@ async function callGeminiWithTimeout(
           config: {
             systemInstruction,
             responseMimeType: "application/json",
-            maxOutputTokens: 2048,
+            maxOutputTokens: 1024,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             abortSignal: timeoutController.signal,
           },
@@ -231,13 +223,11 @@ export async function POST(request: Request) {
     return requestError("Invalid incident input", 400);
   }
 
-  let rateLimit: RateLimitDecision;
+  let rateLimit: Awaited<ReturnType<typeof rateLimiter.consume>>;
   try {
-    rateLimit = await getRateLimiter().consume(getClientIdentifier(request));
-  } catch (error: unknown) {
-    console.error("Rate limiter configuration is invalid.", {
-      type: error instanceof Error ? error.name : "unknown",
-    });
+    rateLimit = await rateLimiter.consume(getClientIdentifier(request));
+  } catch (error) {
+    console.error("Configured distributed rate limiter failed.", error);
     return requestError("Rate limiting is temporarily unavailable", 503);
   }
   if (!rateLimit.allowed) {
