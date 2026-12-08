@@ -289,7 +289,8 @@ function hasUnsafePronounContinuation(
   return Boolean(
     previousClause &&
       SAFETY_TARGET_PATTERN.test(previousClause) &&
-      (UNSAFE_PRONOUN_CONTINUATION.test(clause) |)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause)),
+      (UNSAFE_PRONOUN_CONTINUATION.test(clause) || /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
+  );
   );
 }
 
