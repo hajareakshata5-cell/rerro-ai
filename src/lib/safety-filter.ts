@@ -55,7 +55,10 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
       /\b(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
       /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
       /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
-      /\bno\s+need\s+for\b/iu,
+      /\bno\s+need\s+(?:for|to\s+(?:wear|use|put\s+on))\b/iu,
+      /\b(?:do\s+not|don't|does\s+not|doesn't)\s+need\b/iu,
+      /\bstop\s+(?:wearing|using)\b/iu,
+      /\b(?:is|are)\s+(?:just\s+)?for\s+show\b/iu,
       /\b(?:can|may)\s+be\s+left\s+off\b/iu,
       /\b(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?|sandals?|open[\s-]*toed(?:\s+shoes?)?)\b/iu,
       /\b(?:without|lacking|missing|no)\s+(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
@@ -261,7 +264,7 @@ function hasUnsafeControlAction(clause: string): boolean {
   return (
     UNSAFE_CONTROL_PROXIMITY.test(clause) ||
     UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||
-    HINGLISH_CONTROL_ACTION.test(clause) || (SAFETY_TARGET_PATTERN.test(clause) && /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
+    HINGLISH_CONTROL_ACTION.test(clause) || /\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+off\b/iu.test(clause) || /\b(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b/iu.test(clause) || (SAFETY_TARGET_PATTERN.test(clause) && /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
   );
 }
 
