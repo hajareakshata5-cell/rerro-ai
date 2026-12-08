@@ -307,14 +307,6 @@ const TARGET_CAN_BE_OFF_PATTERN = new RegExp(
 );
 const PRONOUN_OFF_PATTERN = /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu;
 
-function hasUnsafeControlProximity(clause: string): boolean {
-  return UNSAFE_CONTROL_PROXIMITY.test(clause);
-}
-
-function hasUnsafeHazardControlProximity(clause: string): boolean {
-  return UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause);
-}
-
 function hasHinglishControlAction(clause: string): boolean {
   return HINGLISH_CONTROL_ACTION.test(clause);
 }
