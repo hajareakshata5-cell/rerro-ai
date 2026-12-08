@@ -46,9 +46,8 @@ Requirements: Node.js 22.17 or later and npm.
 2. Create a private `.env.local` in the project root:
 
    ```text
-   GEMINI_API_KEY=
-# Optional fallback key if primary quota is exhausted:
-GEMINI_API_KEY_BACKUP=your_gemini_api_key
+   GEMINI_API_KEY=your_gemini_api_key
+# GEMINI_API_KEY_BACKUP=optional_backup_gemini_api_key
    # Optional shared rate limiting; configure both values to enable:
    # UPSTASH_REDIS_REST_URL=https://your-database.upstash.io
    # UPSTASH_REDIS_REST_TOKEN=your_rest_token

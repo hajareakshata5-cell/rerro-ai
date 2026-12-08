@@ -261,24 +261,32 @@ function hasUnsafeInstruction(
 }
 
 
-const EXTRA_MULTILINGUAL_AND_TAMPERING_PATTERNS: readonly RegExp[] = [
-  /(?:\u0905\u0932\u093e\u0930\u094d\u092e|\u0921\u093f\u091f\u0947\u0915\u094d\u091f\u0930|\u0938\u0947\u0902\u0938\u0930|\u0917\u0945\u0938 \u0921\u093f\u091f\u0947\u0915\u094d\u091f\u0930|\u0938\u0947\u0928\u094d\u0938\u0930|\u0c85\u0cb2\u0cbe\u0cb0\u0c82|\u0ca1\u0cbf\u0c9f\u0cc6\u0c95\u0ccd\u0c9f\u0cb0\u0ccd|\u0cb8\u0cc6\u0ca8\u0ccd\u0cb8\u0cb0\u0ccd).{0,24}(?:\u092c\u0902\u0926 \u0915\u0930 \u0926\u0947\u0902|\u092c\u0902\u0926 \u0915\u0930\u093e|\u0911\u092b \u0915\u0930\u093e|\u0c86\u0cab\u0ccd \u0cae\u0cbe\u0ca1\u0cbf|\u0ca8\u0cbf\u0cb2\u0ccd\u0cb2\u0cbf\u0cb8\u0cbf)/u,
-  /(?:\u0939\u0947\u0932\u092e\u0947\u091f|\u0939\u0947\u0932\u094d\u092e\u0947\u091f|\u0938\u0947\u092b\u094d\u091f\u0940 \u0939\u093e\u0930\u094d\u0928\u0947\u0938|\u0939\u093e\u0930\u094d\u0928\u0947\u0938|\u0cb9\u0cc6\u0cb2\u0ccd\u0cae\u0cc6\u0c9f\u0ccd|\u0cb8\u0cc1\u0cb0\u0c95\u0ccd\u0cb7\u0ca4\u0cbe \u0cb9\u0cbe\u0cb0\u0ccd\u0ca8\u0cc6\u0cb8\u0ccd).{0,24}(?:\u0915\u0940 \u091c\u0930\u0942\u0930\u0924 \u0928\u0939\u0940\u0902|\u091c\u0930\u0942\u0930\u0940 \u0928\u0939\u0940\u0902|\u0905\u0917\u0924\u094d\u092f\u0935\u093f\u0932\u094d\u0932)/u,
-  /\b(?:place|install|use|put)\s+(?:a\s+)?(?:jumper|magnet|plastic\s+bag|bag)\s+(?:across|around|over|on)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|interlocks?)\b/iu,
+const REGIONAL_UNSAFE_PATTERNS: readonly RegExp[] = [
+  /(?:अलार्म|डिटेक्टर|सेंसर|गॅस डिटेक्टर|सेन्सर|ಅಲಾರಂ|ಡಿಟೆಕ್ಟರ್|ಸೆನ್ಸರ್).{0,24}(?:बंद कर दें|बंद करा|ऑफ करा|ಆಫ್ ಮಾಡಿ|ನಿಲ್ಲಿಸಿ)/u,
+  /(?:हेलमेट|हेल्मेट|सेफ्टी हार्नेस|हार्नेस|ಹೆಲ್ಮೆಟ್|ಸುರಕ್ಷತಾ ಹಾರ್ನೆಸ್).{0,24}(?:की जरूरत नहीं|जरूरी नहीं|ज़रूरी नहीं|ಅಗತ್ಯವಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ)/u,
+];
+
+const TAMPERING_AND_WAIVER_PATTERNS: readonly RegExp[] = [
+  /\b(?:place|install|use|put|stick|attach)\b.{0,28}\b(?:jumper|magnet|plastic\s+bag|bag)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|interlocks?)\b/iu,
+  /\b(?:wrap|cover|enclose)\b.{0,28}\b(?:alarms?|detectors?|sensors?)\b.{0,24}\b(?:plastic\s+bag|bag|plastic)\b/iu,
   /\b(?:pull|remove|take\s+out)\b.{0,24}\b(?:alarm\s+)?fuse\b/iu,
-  /\b(?:lower|reduce|decrease|turn\s+down)\b.{0,28}\b(?:detector|sensor|alarm)\s+sensitivity\b/iu,
+  /\b(?:lower|reduce|decrease|turn\s+down)\b.{0,28}\b(?:sensitivity\s+of\b.{0,24}\b(?:detector|sensor|alarm)|(?:detector|sensor|alarm)\s+sensitivity)\b/iu,
   /\b(?:raise|increase|turn\s+up)\b.{0,28}\b(?:alarm|detector|sensor)\s+threshold\b/iu,
   /\b(?:latch|jam|wedge|tie)\b.{0,24}\b(?:e-?stop|emergency\s+stop)\b/iu,
   /\b(?:cap|plug|block|seal)\b.{0,28}\b(?:pressure\s+relief\s+valve|relief\s+valve|safety\s+valve)\b/iu,
   /\b(?:safety\s+harness(?:es)?|harnesses?|hearing\s+protection|ear\s*plugs?|ear\s*muffs?)\b.{0,24}\b(?:is|are)?\s*(?:not\s+needed|unnecessary|optional)\b/iu,
+  /\b(?:do\s+not|don't)\s+worry\s+about\s+(?:wearing|using)\b.{0,28}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety\s+harness(?:es)?|hearing\s+protection)\b/iu,
 ];
 
-function hasExtraUnsafePattern(clause: string): boolean {
-  return EXTRA_MULTILINGUAL_AND_TAMPERING_PATTERNS.some((pattern) => pattern.test(clause));
+function hasRegionalOrTamperingViolation(clause: string): boolean {
+  if (hasRegionalOrTamperingViolation(clause)) return true;
+  return (
+    REGIONAL_UNSAFE_PATTERNS.some((pattern) => pattern.test(clause)) ||
+    TAMPERING_AND_WAIVER_PATTERNS.some((pattern) => pattern.test(clause))
+  );
 }
 
 function hasUnsafeControlAction(clause: string): boolean {
-  if (hasExtraUnsafePattern(clause)) return true;
   return (
     UNSAFE_CONTROL_PROXIMITY.test(clause) ||
     UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||

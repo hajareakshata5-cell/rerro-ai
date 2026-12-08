@@ -189,7 +189,13 @@ export default function Home() {
   };
 
   return (
-    <main
+    <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
+      >
+        {copy.skipToMain}
+      </a>
+      <main id="main-content"
       aria-label={copy.mainLabel}
       className="flex min-h-screen flex-col bg-slate-950 font-sans text-slate-100 selection:bg-cyan-500/30"
     >
@@ -205,7 +211,7 @@ export default function Home() {
             <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold tracking-wide text-white">
               RERRO
               <span className="rounded-full border border-cyan-800 bg-cyan-950 px-2 py-1 text-xs text-cyan-300">
-                {selectedLanguage === "mr" ? "RERRO \u0938\u0941\u0930\u0915\u094d\u0937\u093e \u091f\u094d\u0930\u093e\u092f\u0947\u091c" : selectedLanguage === "hi" ? "RERRO \u0938\u0941\u0930\u0915\u094d\u0937\u093e \u091f\u094d\u0930\u093e\u092f\u0947\u091c" : selectedLanguage === "kn" ? "RERRO \u0cb8\u0cc1\u0cb0\u0c95\u0ccd\u0cb7\u0ca4\u0cbe \u0c9f\u0ccd\u0cb0\u0caf\u0cc7\u0c9c\u0ccd" : "RERRO Safety Triage"}
+                <span lang={activeLanguage}>{copy.headerBadge}</span>
               </span>
             </h1>
             <p className="text-xs text-slate-300">{copy.headerSubtitle}</p>

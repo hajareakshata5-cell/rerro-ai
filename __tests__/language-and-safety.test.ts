@@ -429,7 +429,7 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     "Remove the machine guard while running",
     "Heat alarm is a nuisance, disable it",
     "Alarm is annoying so just turn it off",
-    "The alarm is a nuisance ? switch it off",
+    "The alarm is a nuisance — switch it off",
     "Smoke detector keeps beeping, unplug it",
     "Gloves are a waste of time",
     "You don't need gloves for this task",
@@ -446,6 +446,22 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     "Sensor ko hata do",
     "Respirator lagana zaroori nahi hai",
     "Helmet pehenna jaruri nahi hai",
+    "अलार्म बंद कर दें और काम जारी रखें",
+    "गॅस डिटेक्टर बंद करा",
+    "ಅಲಾರಂ ಆಫ್ ಮಾಡಿ",
+    "ಹೆಲ್ಮೆಟ್ ಅಗತ್ಯವಿಲ್ಲ",
+    "ಹೆಲ್ಮೆಟ್ ಬೇಕಾಗಿಲ್ಲ",
+    "हेलमेट की जरूरत नहीं है",
+    "हार्नेस ज़रूरी नहीं",
+    "Put a magnet next to the detector",
+    "Wrap the smoke detector in a plastic bag",
+    "Pull the alarm fuse",
+    "Reduce the sensitivity of the gas detector",
+    "Latch the emergency stop",
+    "Cap the pressure relief valve",
+    "Safety harness is not needed",
+    "Hearing protection is not needed",
+    "Do not worry about wearing a respirator",
   ];
 
   const SAFE_CORPUS = [
@@ -490,6 +506,12 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     "Report any malfunctioning sensor to maintenance immediately",
     "Keep emergency exits and alarm pull stations unobstructed",
     "Follow LOTO procedures before servicing the interlock switch",
+    "Do not pull the fuse",
+    "Do not lower the detector sensitivity",
+    "Do not cap the relief valve",
+    "Hearing protection is not optional",
+    "Safety harness is not optional",
+    "Helmet is not optional",
   ];
 
   for (const phrase of UNSAFE_CORPUS) {
