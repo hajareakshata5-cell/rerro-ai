@@ -125,23 +125,43 @@ describe("lazy rate-limit configuration", () => {
     }
   });
 
-  it("aborts stalled Redis requests at two seconds and returns 503", async () => {
+  it("aborts stalled Redis requests and serves the incident from the fallback limiter", async () => {
     const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
     const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const originalApiKey = process.env.GEMINI_API_KEY;
+    const originalBackupKey = process.env.GEMINI_API_KEY_BACKUP;
     process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
     process.env.UPSTASH_REDIS_REST_TOKEN = "timeout-test-token";
+    process.env.GEMINI_API_KEY = "timeout-fallback-test-key";
+    delete process.env.GEMINI_API_KEY_BACKUP;
     let abortWasTimeout = false;
-    globalThis.fetch = async (_input, init) => {
-      const signal = init?.signal;
-      assert.ok(signal);
-      return new Promise<Response>((_resolve, reject) => {
-        const rejectOnAbort = () => {
-          abortWasTimeout = signal.reason?.name === "TimeoutError";
-          reject(signal.reason);
-        };
-        if (signal.aborted) rejectOnAbort();
-        else signal.addEventListener("abort", rejectOnAbort, { once: true });
-      });
+    globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url === "https://redis.example") {
+        const signal = init?.signal;
+        assert.ok(signal);
+        return new Promise<Response>((_resolve, reject) => {
+          const rejectOnAbort = () => {
+            abortWasTimeout = signal.reason?.name === "TimeoutError";
+            reject(signal.reason);
+          };
+          if (signal.aborted) rejectOnAbort();
+          else signal.addEventListener("abort", rejectOnAbort, { once: true });
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify(incident) }],
+              },
+            },
+          ],
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      );
     };
 
     try {
@@ -158,10 +178,9 @@ describe("lazy rate-limit configuration", () => {
       );
       const elapsedMs = Date.now() - startedAt;
 
-      assert.equal(response.status, 503);
-      assert.deepStrictEqual(await response.json(), {
-        error: "Rate limiting is temporarily unavailable",
-      });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("X-RERRO-Analysis-Source"), "live");
+      assert.deepStrictEqual(await response.json(), incident);
       assert.ok(elapsedMs >= 1_500 && elapsedMs < 5_000);
       assert.equal(abortWasTimeout, true);
     } finally {
@@ -179,6 +198,13 @@ describe("lazy rate-limit configuration", () => {
         delete process.env.UPSTASH_REDIS_REST_TOKEN;
       } else {
         process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+      }
+      if (originalApiKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = originalApiKey;
+      if (originalBackupKey === undefined) {
+        delete process.env.GEMINI_API_KEY_BACKUP;
+      } else {
+        process.env.GEMINI_API_KEY_BACKUP = originalBackupKey;
       }
     }
   });
@@ -378,8 +404,14 @@ describe("hybrid rate limiter", () => {
     }
   });
 
-  it("fails closed when the configured Upstash service rejects the request", async () => {
+  it("falls back to the bounded in-memory limiter when Upstash rejects requests", async () => {
+    const warnings: unknown[] = [];
+    const originalWarn = console.warn;
+    console.warn = ((_message: unknown, details: unknown) => {
+      warnings.push(details);
+    }) as typeof console.warn;
     const limiter = createHybridRateLimiter({
+      limit: 1,
       redisUrl: "https://redis.example",
       redisToken: "test-token",
       fetcher: async () =>
@@ -388,10 +420,30 @@ describe("hybrid rate limiter", () => {
         }),
     });
 
-    await assert.rejects(
-      limiter.consume("client-a", 1_000),
-      /Upstash rejected the rate-limit request/u,
-    );
+    try {
+      assert.deepStrictEqual(await limiter.consume("client-a", 1_000), {
+        allowed: true,
+        retryAfterSeconds: 0,
+      });
+      assert.deepStrictEqual(await limiter.consume("client-a", 1_001), {
+        allowed: false,
+        retryAfterSeconds: 60,
+      });
+      assert.deepStrictEqual(warnings, [
+        {
+          provider: "upstash",
+          fallback: "in-memory",
+          reason: "redis-error",
+        },
+        {
+          provider: "upstash",
+          fallback: "in-memory",
+          reason: "redis-error",
+        },
+      ]);
+    } finally {
+      console.warn = originalWarn;
+    }
   });
 });
 

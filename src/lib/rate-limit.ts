@@ -182,19 +182,34 @@ export function createHybridRateLimiter(
       globalThis.fetch(input, init));
 
   return {
-    consume(
+    async consume(
       clientId: string,
       now = Date.now(),
     ): Promise<RateLimitDecision> {
-      return consumeUpstashRateLimit(
-        redisUrl,
-        redisToken,
-        clientId,
-        options.limit ?? 15,
-        options.windowMs ?? 60_000,
-        now,
-        fetcher,
-      );
+      try {
+        return await consumeUpstashRateLimit(
+          redisUrl,
+          redisToken,
+          clientId,
+          options.limit ?? 15,
+          options.windowMs ?? 60_000,
+          now,
+          fetcher,
+        );
+      } catch (error) {
+        console.warn(
+          "Upstash rate limiting failed; using the bounded in-memory limiter.",
+          {
+            provider: "upstash",
+            fallback: "in-memory",
+            reason:
+              error instanceof Error && error.name === "TimeoutError"
+                ? "timeout"
+                : "redis-error",
+          },
+        );
+        return fallback.consume(clientId, now);
+      }
     },
   };
 }

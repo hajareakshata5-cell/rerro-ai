@@ -91,6 +91,15 @@ async function unmount(root: Root, container: HTMLElement): Promise<void> {
   container.remove();
 }
 
+function restoreProperty(
+  target: object,
+  key: string,
+  descriptor: PropertyDescriptor | undefined,
+): void {
+  if (descriptor) Object.defineProperty(target, key, descriptor);
+  else Reflect.deleteProperty(target, key);
+}
+
 describe("incident panels render accessible localized markup", () => {
   it("renders localized input labels, language attributes, and touch targets", () => {
     for (const language of languages) {
@@ -440,6 +449,238 @@ describe("incident panels render accessible localized markup", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("appends speech transcripts, speaks results, and toggles audio playback", async () => {
+    const recognitionDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "SpeechRecognition",
+    );
+    const synthesisDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "speechSynthesis",
+    );
+    const utteranceDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "SpeechSynthesisUtterance",
+    );
+    const originalFetch = globalThis.fetch;
+    const requests: Array<{
+      prompt: string;
+      image: string;
+      languageCode: string;
+    }> = [];
+    const recognitionInstances: MockRecognition[] = [];
+
+    class MockRecognition {
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onresult:
+        | ((event: {
+            results: ArrayLike<ArrayLike<{ transcript: string }>>;
+          }) => void)
+        | null = null;
+
+      constructor() {
+        recognitionInstances.push(this);
+      }
+
+      start() {
+        this.onstart?.();
+      }
+
+      stop() {}
+    }
+
+    class MockUtterance {
+      lang = "";
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      constructor(readonly text: string) {}
+    }
+    const utterances: MockUtterance[] = [];
+
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: MockRecognition,
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        cancel: () => {},
+        speak: (utterance: MockUtterance) => utterances.push(utterance),
+      },
+    });
+    Object.defineProperty(globalThis, "SpeechSynthesisUtterance", {
+      configurable: true,
+      value: MockUtterance,
+    });
+    globalThis.fetch = async (_input, init) => {
+      requests.push(
+        JSON.parse(String(init?.body)) as {
+          prompt: string;
+          image: string;
+          languageCode: string;
+        },
+      );
+      return new Response(JSON.stringify(createFallbackAnalysis("en-US")), {
+        headers: {
+          "Content-Type": "application/json",
+          "X-RERRO-Analysis-Source": "live",
+        },
+      });
+    };
+
+    const { container, root } = await mount(createElement(Home));
+    try {
+      const textarea = container.querySelector("textarea");
+      assert.ok(textarea);
+      Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(textarea, "Pump leak");
+      await act(async () => {
+        textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+
+      await act(async () => {
+        container
+          .querySelector<HTMLButtonElement>(
+            `button[aria-label="${operatorCopy.en.voiceInput}"]`,
+          )
+          ?.click();
+      });
+      const recognitionInstance = recognitionInstances[0];
+      assert.ok(recognitionInstance);
+      await act(async () => {
+        recognitionInstance?.onresult?.({
+          results: [[{ transcript: "near the boiler" }]],
+        });
+      });
+      assert.equal(textarea.value, "Pump leak near the boiler");
+
+      await act(async () => {
+        container.querySelector("form")?.dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+
+      assert.deepEqual(requests, [
+        {
+          prompt: "Pump leak near the boiler",
+          image: "",
+          languageCode: "en-US",
+        },
+      ]);
+      assert.equal(utterances.length, 1);
+      assert.equal(utterances[0].lang, "en-US");
+
+      await act(async () => {
+        container
+          .querySelector<HTMLButtonElement>(
+            `button[aria-label="${operatorCopy.en.stopSpeaking}"]`,
+          )
+          ?.click();
+      });
+      await act(async () => {
+        container
+          .querySelector<HTMLButtonElement>(
+            `button[aria-label="${operatorCopy.en.listenToResponse}"]`,
+          )
+          ?.click();
+      });
+      assert.equal(utterances.length, 2);
+    } finally {
+      await unmount(root, container);
+      globalThis.fetch = originalFetch;
+      restoreProperty(window, "SpeechRecognition", recognitionDescriptor);
+      restoreProperty(window, "speechSynthesis", synthesisDescriptor);
+      restoreProperty(
+        globalThis,
+        "SpeechSynthesisUtterance",
+        utteranceDescriptor,
+      );
+    }
+  });
+
+  it("handles invalid API responses and clears the error banner after edits", async () => {
+    const cases = [
+      () => new Response("invalid JSON"),
+      () =>
+        new Response(JSON.stringify({ error: "unavailable" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        }),
+      () =>
+        new Response(JSON.stringify({}), {
+          headers: { "Content-Type": "application/json" },
+        }),
+      () =>
+        new Response(JSON.stringify(createFallbackAnalysis("mr-IN")), {
+          headers: { "Content-Type": "application/json" },
+        }),
+    ];
+    const originalFetch = globalThis.fetch;
+
+    try {
+      for (const responseFactory of cases) {
+        let fetchCalls = 0;
+        globalThis.fetch = async () => {
+          fetchCalls += 1;
+          return responseFactory();
+        };
+        const { container, root } = await mount(createElement(Home));
+
+        try {
+          await act(async () => {
+            container.querySelector("form")?.dispatchEvent(
+              new window.Event("submit", { bubbles: true, cancelable: true }),
+            );
+          });
+          assert.equal(fetchCalls, 0);
+
+          const textarea = container.querySelector("textarea");
+          assert.ok(textarea);
+          Object.getOwnPropertyDescriptor(
+            window.HTMLTextAreaElement.prototype,
+            "value",
+          )?.set?.call(textarea, "Pump leak");
+          await act(async () => {
+            textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+          });
+          await act(async () => {
+            container.querySelector("form")?.dispatchEvent(
+              new window.Event("submit", { bubbles: true, cancelable: true }),
+            );
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          });
+
+          assert.ok(container.querySelector('[role="alert"]'));
+          assert.ok(
+            container.textContent?.includes(operatorCopy.en.offlineFallback),
+          );
+          Object.getOwnPropertyDescriptor(
+            window.HTMLTextAreaElement.prototype,
+            "value",
+          )?.set?.call(textarea, "Pump leak checked");
+          await act(async () => {
+            textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+          });
+          assert.equal(container.querySelector('[role="alert"]'), null);
+        } finally {
+          await unmount(root, container);
+        }
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
 });
 
 describe("speech hook lifecycle and failure handling", () => {

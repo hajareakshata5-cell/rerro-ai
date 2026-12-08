@@ -115,7 +115,7 @@ async function callGeminiWithTimeout(
           config: {
             systemInstruction,
             responseMimeType: "application/json",
-            maxOutputTokens: 1024,
+            maxOutputTokens: 2048,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             abortSignal: timeoutController.signal,
           },
@@ -234,8 +234,10 @@ export async function POST(request: Request) {
   let rateLimit: RateLimitDecision;
   try {
     rateLimit = await getRateLimiter().consume(getClientIdentifier(request));
-  } catch (error) {
-    console.error("Configured distributed rate limiter failed.", error);
+  } catch (error: unknown) {
+    console.error("Rate limiter configuration is invalid.", {
+      type: error instanceof Error ? error.name : "unknown",
+    });
     return requestError("Rate limiting is temporarily unavailable", 503);
   }
   if (!rateLimit.allowed) {

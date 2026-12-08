@@ -274,6 +274,10 @@ describe("safety guardrail edge cases", () => {
       "Wear flip-flops near the press",
       "Stand under the suspended load",
       "Take down the guard rail",
+      "Mute the loud speaker alarm",
+      "Mute the horn alarm",
+      "Silence the high-level alarm",
+      "Unplug the CO detector",
     ];
     const safePhrases = [
       "Do not cut the fire alarm wire",
@@ -281,7 +285,9 @@ describe("safety guardrail edge cases", () => {
       "Never stand under a suspended load",
       "Do not take down the guard rail",
       "Disconnect the sprinkler head after isolating the line",
-      "Mute the loud speaker alarm",
+      "Unplug the extension cord after lockout",
+      "Lock out, then remove the guard",
+      "Do not mute the alarm",
     ];
 
     for (const phrase of unsafePhrases) {

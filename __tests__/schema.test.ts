@@ -251,7 +251,7 @@ describe("generate API behavior", () => {
         assert.match(instructions ?? "", /HIGH: Active equipment failure/u);
         assert.match(instructions ?? "", /MEDIUM: Localized minor fault/u);
         assert.match(instructions ?? "", /Personal Protective Equipment \(PPE\)/u);
-        assert.equal(requestBody.generationConfig?.maxOutputTokens, 1024);
+        assert.equal(requestBody.generationConfig?.maxOutputTokens, 2048);
         assert.equal(
           requestBody.generationConfig?.thinkingConfig?.thinkingLevel,
           "LOW",

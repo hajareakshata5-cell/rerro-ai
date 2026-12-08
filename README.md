@@ -18,9 +18,9 @@ RERRO turns incident descriptions and optional images into a structured triage s
 
 ## Approach & Logic
 
-The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-client sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. When both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, an atomic Redis REST script shares the limit across instances; otherwise a bounded in-memory limiter is used. The limiter is lazily initialized and cached on the first valid request; Redis REST calls abort after 2 seconds, and partial credentials or Redis failures return `503`. The Gemini system instruction is the primary safety guardrail; a fast deterministic regex/normalizer filter provides defense in depth on incoming prompts and generated output, and unsafe or unavailable analysis falls back to deterministic localized safe guidance. None of these layers guarantees detection of every unsafe request or response; human review and approved site procedures remain essential.
+The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-client sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. When both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, an atomic Redis REST script shares the limit across instances; otherwise a bounded in-memory limiter is used. The limiter is lazily initialized and cached on the first valid request; Redis REST calls abort after 2 seconds, and transient Redis failures/timeouts emit a structured warning and fall back to the bounded in-memory limiter. Partial credentials are a configuration error and return `503`. The Gemini system instruction is the primary safety guardrail; a fast deterministic regex/normalizer filter provides defense in depth on incoming prompts and generated output using auditable PPE, control-bypass, hazard-action, and safe-exception rule tables. Unsafe or unavailable analysis falls back to deterministic localized safe guidance. None of these layers guarantees detection of every unsafe request or response; human review and approved site procedures remain essential.
 
-The route uses [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) as its primary model and [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) as fallback, with an 8-second per-model timeout and a 15-second total deadline. The UI also supports optional browser speech recognition, speech synthesis, and timestamped Markdown/JSON report export.
+The route uses [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) as its primary model and [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) as fallback, with an 8-second per-model timeout, a 15-second total deadline, and a 2,048-token output budget for complete multilingual JSON responses. The UI also supports optional browser speech recognition, speech synthesis, and timestamped Markdown/JSON report export.
 
 ## Technology Stack
 
@@ -160,12 +160,12 @@ The same boiler-unit scenario can be reported in each supported language. These 
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 98.35% lines, 89.44% branches, and 97.33% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest run passed all 65 tests and measured 98.87% lines, 91.17% branches, and 98.01% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The measured per-file report is:
 
   | Source file | Lines | Branches | Functions |
   | --- | ---: | ---: | ---: |
-  | `app/api/generate/route.ts` | 98.95% | 83.75% | 92.86% |
-  | `app/page.tsx` | 93.58% | 64.29% | 91.67% |
+  | `app/api/generate/route.ts` | 98.17% | 85.71% | 92.86% |
+  | `app/page.tsx` | 100.00% | 87.80% | 100.00% |
   | `components/IncidentInputPanel.tsx` | 96.28% | 84.62% | 90.00% |
   | `components/IncidentResultPanel.tsx` | 100.00% | 100.00% | 100.00% |
   | `hooks/useSpeechRecognition.ts` | 100.00% | 100.00% | 100.00% |
@@ -173,16 +173,16 @@ The same boiler-unit scenario can be reported in each supported language. These 
   | `lib/analysis-source.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/fallback-analysis.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/image-validation.ts` | 92.21% | 84.62% | 100.00% |
-  | `lib/incident-schema.ts` | 100.00% | 95.83% | 100.00% |
+  | `lib/incident-schema.ts` | 100.00% | 95.92% | 100.00% |
   | `lib/language-resolver.ts` | 100.00% | 100.00% | 100.00% |
-  | `lib/rate-limit.ts` | 96.77% | 89.80% | 100.00% |
-  | `lib/safety-filter.ts` | 100.00% | 85.42% | 100.00% |
+  | `lib/rate-limit.ts` | 96.98% | 88.46% | 100.00% |
+  | `lib/safety-filter.ts` | 100.00% | 85.71% | 100.00% |
   | `lib/ui-copy.ts` | 100.00% | 100.00% | 100.00% |
   | `proxy.ts` | 100.00% | 100.00% | 100.00% |
   | `utils/imageCompression.ts` | 95.96% | 93.33% | 91.67% |
   | `utils/incidentReport.ts` | 100.00% | 100.00% | 100.00% |
 
-  The lowest per-file branch coverage is in `app/page.tsx` (64.29%); the aggregate source branch figure remains above its 75% gate. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, local and Upstash rate limiting, origin enforcement, static/API proxy matching, image-compression browser API fallbacks, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
+  The lowest per-file branch coverage is in `components/IncidentInputPanel.tsx` (84.62%); `app/page.tsx` reaches 87.80% branches. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, local and Upstash rate limiting, origin enforcement, static/API proxy matching, image-compression browser API fallbacks, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
 - Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Unsafe incoming prompts receive additional mandatory-control instructions, and generated output is checked before it is returned. Both checks are heuristic defense in depth around the primary system instruction and deterministic safe fallback, not guarantees; qualified human review remains required.
 - Accessibility source audit: foreground/background token pairs were checked against WCAG 2.1 relative-luminance contrast. The lowest normal-text pair is white on the cyan-700 action-button hover state at 5.28:1 (the default cyan-800 state is 7.25:1); slate-400 on slate-950 placeholder text is 7.68:1. Status colors and translucent alert panels also exceed 4.5:1. Disabled controls are exempt from the WCAG text-contrast requirement. Global keyboard focus uses a 2px cyan outline with a 3px offset; the photo-upload label adds a 2px cyan focus-within ring and 2px offset, the document uses a dark native-control color scheme, and visible actions use at least 44px touch targets. Component tests assert the upload focus ring and touch-target markup; the axe/JSDOM result is documented above, noting that JSDOM cannot fully evaluate rendered color contrast.
 - Live accessibility smoke check after deployment of commit `06c6174`: on [rerro-ai.vercel.app](https://rerro-ai.vercel.app), verified a single `<main>` landmark, Marathi/English selection toggles, visible keyboard focus on language controls, textarea, and the Attach Photo label (including its computed focus-within ring), and the dark color scheme. The root has no inline style attribute, and the browser console reported no errors, including no CSP style violation. This focused production smoke check is not a complete WCAG certification.
@@ -197,7 +197,7 @@ https://rerro-ai.vercel.app
 ## Assumptions & Limitations
 
 - RERRO is a hackathon prototype, not a certified safety system or dispatch service. Operators must verify AI guidance and follow approved procedures.
-- Without Upstash configuration, the bounded in-memory rate limiter is best-effort per-serverless-instance edge protection, not a durable or global quota. Configure both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to share an atomic sliding window across instances; partial credentials or a Redis timeout/failure return `503` rather than silently bypassing the limit. Redis fetches have a 2-second abort timeout. The limiter is designed for Vercel deployment, where `x-real-ip` and `x-forwarded-for` are platform-managed.
+- Without Upstash configuration, the bounded in-memory rate limiter is best-effort per-serverless-instance edge protection, not a durable or global quota. Configure both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to share an atomic sliding window across instances; a Redis error or 2-second request timeout logs a structured warning and falls back to the in-memory limiter, while partial credentials return `503`. The limiter is designed for Vercel deployment, where `x-real-ip` and `x-forwarded-for` are platform-managed.
 - Live analysis requires the Gemini API key and network access. Browser speech features vary by browser, language, and permissions.
 - Submitted images are sent to the configured AI provider; only submit images you are authorized to share.
 - The app uses dynamic rendering for nonce-based CSP and is not statically generated or served from default CDN page caching.
