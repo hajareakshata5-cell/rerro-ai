@@ -333,8 +333,8 @@ export function containsUnsafeSafetyAdvice(
     unsafeInterlockResetContinuation.test(userFacingText) &&
     !safeInterlockResetProhibition.test(userFacingText);
   const textClauses = clauses(userFacingText);
-  const fullTextSafe = hasSafeException(userFacingText, userFacingText);
-  const unsafeAdvice = !fullTextSafe && (
+  if (hasSafeException(userFacingText, userFacingText)) return false;
+  const unsafeAdvice =
     unsafeReset ||
     textClauses.some((clause, index) => {
       if (hasSafeException(clause, userFacingText)) return false;
