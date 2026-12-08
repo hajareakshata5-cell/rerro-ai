@@ -15,17 +15,68 @@ import { useSpeechSynthesis } from "@/hooks/useSpeechSynthesis";
 import { createFallbackAnalysis } from "@/lib/fallback-analysis";
 import { isVerifiedLiveResponse } from "@/lib/analysis-source";
 import {
-  languageCodeById,
   languageIdByCode,
   operatorCopy,
   placeholders,
   type LanguageSelection,
 } from "@/lib/ui-copy";
 import {
-  detectLanguageCode,
   parseIncidentAnalysis,
   type IncidentAnalysis,
+  type SupportedLanguageCode,
 } from "@/lib/incident-schema";
+import { resolveRequestedLanguageCode } from "@/lib/language-resolver";
+
+interface AnalysisResult {
+  analysis: IncidentAnalysis;
+  isVerifiedLive: boolean;
+}
+
+async function parseAnalysisResponse(
+  response: Response,
+  requestedLanguageCode: SupportedLanguageCode,
+): Promise<AnalysisResult> {
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("The incident analysis API returned invalid JSON.");
+  }
+
+  if (!response.ok) {
+    throw new Error(`Incident analysis failed with status ${response.status}.`);
+  }
+
+  const analysis = parseIncidentAnalysis(payload);
+  if (!analysis || analysis.languageCode !== requestedLanguageCode) {
+    throw new Error("The incident analysis response was invalid.");
+  }
+
+  return {
+    analysis,
+    isVerifiedLive: isVerifiedLiveResponse(response),
+  };
+}
+
+async function requestIncidentAnalysis(
+  prompt: string,
+  image: string | null,
+  languageCode: SupportedLanguageCode,
+  signal: AbortSignal,
+): Promise<AnalysisResult> {
+  const response = await fetch("/api/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({
+      prompt,
+      image: image ?? "",
+      languageCode,
+    }),
+  });
+
+  return parseAnalysisResponse(response, languageCode);
+}
 
 export default function Home() {
   const [prompt, setPrompt] = useState("");
@@ -40,10 +91,11 @@ export default function Home() {
   const requestControllerRef = useRef<AbortController | null>(null);
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  const activeLanguageCode =
-    selectedLanguage === "auto"
-      ? analysis?.languageCode ?? detectLanguageCode(prompt)
-      : languageCodeById[selectedLanguage];
+  const activeLanguageCode = resolveRequestedLanguageCode(
+    selectedLanguage,
+    prompt,
+    analysis?.languageCode,
+  );
   const activeLanguage = languageIdByCode[activeLanguageCode];
   const copy = operatorCopy[activeLanguage];
   const resultCopy = analysis
@@ -106,43 +158,19 @@ export default function Home() {
     speechSynthesis.stopSpeaking();
 
     try {
-      const response = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          prompt,
-          image: imagePreview ?? "",
-          languageCode: activeLanguageCode,
-        }),
-      });
-
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch {
-        throw new Error("The incident analysis API returned invalid JSON.");
-      }
-
-      if (!response.ok) {
-        throw new Error(`Incident analysis failed with status ${response.status}.`);
-      }
-
-      const parsedAnalysis = parseIncidentAnalysis(payload);
-      if (
-        !parsedAnalysis ||
-        parsedAnalysis.languageCode !== activeLanguageCode
-      ) {
-        throw new Error("The incident analysis response was invalid.");
-      }
-
+      const result = await requestIncidentAnalysis(
+        prompt,
+        imagePreview,
+        activeLanguageCode,
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
-      setAnalysis(parsedAnalysis);
-      setIsVerifiedLive(isVerifiedLiveResponse(response));
+      setAnalysis(result.analysis);
+      setIsVerifiedLive(result.isVerifiedLive);
       if (usedVoiceInput) {
         speechSynthesis.speak(
-          `${parsedAnalysis.title}. ${parsedAnalysis.overview}`,
-          parsedAnalysis.languageCode,
+          `${result.analysis.title}. ${result.analysis.overview}`,
+          result.analysis.languageCode,
         );
       }
     } catch {

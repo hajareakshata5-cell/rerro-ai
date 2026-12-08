@@ -1,3 +1,5 @@
+import { isSupportedImageDataUrl } from "../lib/image-validation.ts";
+
 export type ImageCompressionErrorCode =
   | "unsupported-type"
   | "too-large"
@@ -52,6 +54,9 @@ export async function compressImage(
   }
 
   const dataUrl = await readImageFile(file);
+  if (!isSupportedImageDataUrl(dataUrl)) {
+    throw new ImageCompressionError("read-failed");
+  }
 
   return new Promise((resolve, reject) => {
     const image = new Image();

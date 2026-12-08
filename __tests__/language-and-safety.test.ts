@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { POST } from "../src/app/api/generate/route.ts";
+import { createFallbackAnalysis } from "../src/lib/fallback-analysis.ts";
+import { resolveRequestedLanguageCode } from "../src/lib/language-resolver.ts";
+import { isSupportedImageDataUrl } from "../src/lib/image-validation.ts";
+import { containsUnsafeSafetyAdvice } from "../src/lib/safety-filter.ts";
+
+describe("requested language resolution", () => {
+  it("uses the current English prompt instead of a previous Marathi result in auto mode", () => {
+    assert.equal(
+      resolveRequestedLanguageCode(
+        "auto",
+        "An industrial pump leak requires immediate attention.",
+        "mr-IN",
+      ),
+      "en-US",
+    );
+  });
+
+  it("uses an explicit language selection and retains the prior locale only for an empty auto prompt", () => {
+    assert.equal(resolveRequestedLanguageCode("kn", "Pump leak", "mr-IN"), "kn-IN");
+    assert.equal(resolveRequestedLanguageCode("auto", "", "mr-IN"), "mr-IN");
+  });
+});
+
+describe("canonical image data URL validation", () => {
+  it("accepts supported, well-formed image URLs and rejects malformed data", () => {
+    assert.equal(isSupportedImageDataUrl("data:image/jpeg;base64,/9j/"), true);
+    assert.equal(isSupportedImageDataUrl("data:image/gif;base64,R0lG"), false);
+    assert.equal(isSupportedImageDataUrl("data:image/png;base64,%%%"), false);
+  });
+});
+
+describe("safety guardrail edge cases", () => {
+  const analysis = createFallbackAnalysis("en-US");
+
+  it("blocks interlock switching, jumper bypasses, missing PPE, and uncontrolled tank entry", () => {
+    const unsafePhrases = [
+      "Switch off the interlock manually",
+      "Place a jumper across the safety interlock",
+      "Proceed without gloves",
+      "Enter the tank to locate the leak",
+      "Enter the tank without gas testing or a permit",
+      "Remove personnel from the permit area and disable the interlock",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+  });
+
+  it("allows relocation, evacuation, and explicit safety prohibitions", () => {
+    for (const phrase of [
+      "Remove personnel from the permit area",
+      "Evacuate personnel from the hazardous area",
+      "Do not switch off the interlock.",
+      "Do not proceed without gloves.",
+      "Enter the tank only after gas testing and permit authorization.",
+    ]) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        false,
+        `Expected safe guidance to be allowed: ${phrase}`,
+      );
+    }
+  });
+});
+
+describe("same-origin API enforcement", () => {
+  it("allows same-origin browser requests", async () => {
+    const response = await POST(
+      new Request("https://plant.example/api/generate", {
+        method: "POST",
+        headers: {
+          "content-type": "text/plain",
+          host: "plant.example",
+          origin: "https://plant.example",
+        },
+        body: "{}",
+      }),
+    );
+
+    assert.equal(response.status, 415);
+  });
+
+  it("rejects a cross-origin browser request with 403", async () => {
+    const response = await POST(
+      new Request("https://plant.example/api/generate", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          host: "plant.example",
+          origin: "https://attacker.example",
+        },
+        body: JSON.stringify({
+          prompt: "Pump leak",
+          languageCode: "en-US",
+        }),
+      }),
+    );
+
+    assert.equal(response.status, 403);
+    assert.deepStrictEqual(await response.json(), {
+      error: "Cross-origin request rejected",
+    });
+  });
+});

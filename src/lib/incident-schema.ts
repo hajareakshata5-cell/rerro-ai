@@ -1,3 +1,5 @@
+import { isSupportedImageDataUrl } from "./image-validation.ts";
+
 export const supportedLanguageCodes = [
   "mr-IN",
   "kn-IN",
@@ -191,20 +193,9 @@ export function parseIncidentAnalysis(
 
 const MAX_PROMPT_LENGTH = 10_000;
 const MAX_IMAGE_LENGTH = 1_500_000;
-const dataImagePattern =
-  /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/u;
-const base64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function isSupportedImage(value: string): boolean {
-  if (value.length > MAX_IMAGE_LENGTH) return false;
-
-  const dataUrlMatch = dataImagePattern.exec(value);
-  return Boolean(
-    dataUrlMatch &&
-      dataUrlMatch[1].length > 0 &&
-      dataUrlMatch[1].length % 4 === 0 &&
-      base64Pattern.test(dataUrlMatch[1]),
-  );
+  return value.length <= MAX_IMAGE_LENGTH && isSupportedImageDataUrl(value);
 }
 
 export function parseIncidentRequest(value: unknown): IncidentRequest | null {

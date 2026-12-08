@@ -18,7 +18,7 @@ RERRO turns incident descriptions and optional images into a structured triage s
 
 ## Approach & Logic
 
-The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, applies a localized per-IP sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. Structured responses are schema-checked and safety-filtered; unavailable or unsafe responses receive deterministic localized fallback guidance.
+The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-IP sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. Structured responses are schema-checked and safety-filtered; unavailable or unsafe responses receive deterministic localized fallback guidance. The safety filter is a defense-in-depth heuristic, not a guarantee; human review and approved site procedures remain essential.
 
 The route uses an 8-second per-model timeout and a 15-second total deadline. The UI also supports optional browser speech recognition, speech synthesis, and timestamped Markdown/JSON report export.
 
@@ -32,7 +32,7 @@ The route uses an 8-second per-model timeout and a 15-second total deadline. The
 
 ## Local Deployment Instructions
 
-Requirements: Node.js 22.6 or later and npm.
+Requirements: Node.js 22.17 or later and npm.
 
 1. Clone the repository and install the locked dependencies:
 
@@ -103,9 +103,9 @@ The example follows the severity rubric; actual analysis depends on submitted in
 
 ## Verification & Security Evidence
 
-- `npm test` covers schema and four-language success, fallback/model/timeouts, image forwarding/signatures, compression errors, localized rate limiting, proxy headers, and unsafe PPE/LOTO/interlock output.
-- Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections.
-- The source footprint is `< 0.40 MiB (~0.37 MiB)`, excluding ignored dependencies and build output, below the 10 MB submission limit.
+- `npm test` runs Node's built-in coverage-enabled test runner with 90% line, 75% branch, and 90% function coverage gates. Tests cover schema and four-language success, fallback/model/timeouts, image forwarding/signatures, compression errors, localized rate limiting, proxy headers, same-origin enforcement, language resolution, and unsafe PPE/LOTO/interlock/confined-space output.
+- Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Output filtering uses heuristic pattern checks as an additional safeguard; it cannot guarantee detection of every unsafe response and does not replace qualified human review.
+- The source footprint is `< 0.42 MiB (~0.41 MiB)`, excluding ignored dependencies and build output, below the 10 MB submission limit.
 - A warmed local language-switch render measured ~248 ms; this is not a cold-load or production benchmark. Dynamic nonce CSP requires on-demand rendering; Gemini calls use Flash-Lite, low thinking, and the bounded timeout budget.
 - CI audits dependencies and runs lint, type-check, tests, and a production build on pushes and pull requests to `main`.
 

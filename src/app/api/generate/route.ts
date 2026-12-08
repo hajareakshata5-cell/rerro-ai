@@ -16,6 +16,7 @@ import { containsUnsafeSafetyAdvice } from "../../../lib/safety-filter.ts";
 const MAX_REQUEST_BODY_BYTES = 1_600_000;
 const AI_REQUEST_TIMEOUT_MS = 15_000;
 const AI_MODEL_TIMEOUT_MS = 8_000;
+export const maxDuration = 20;
 const MODEL_CANDIDATES = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
@@ -26,6 +27,22 @@ const RESPONSE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
 };
+const aiClientsByApiKey = new Map<string, GoogleGenAI>();
+
+function getGeminiClient(apiKey: string): GoogleGenAI {
+  const cachedClient = aiClientsByApiKey.get(apiKey);
+  if (cachedClient) return cachedClient;
+
+  const client = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      retryOptions: { attempts: 1 },
+      fetch: (input, init) => globalThis.fetch(input, init),
+    },
+  });
+  aiClientsByApiKey.set(apiKey, client);
+  return client;
+}
 
 function requestError(
   message: string,
@@ -51,14 +68,6 @@ function analysisResponse(
   });
 }
 
-function createAbortableFetch(signal: AbortSignal): typeof fetch {
-  return (input, init) =>
-    globalThis.fetch(input, {
-      ...init,
-      signal,
-    });
-}
-
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
@@ -73,6 +82,7 @@ async function callGeminiWithTimeout(
     requestDeadline,
     Date.now() + AI_MODEL_TIMEOUT_MS,
   );
+  const ai = getGeminiClient(apiKey);
   let lastError: Error = new Error("AI analysis timed out");
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -90,13 +100,6 @@ async function callGeminiWithTimeout(
     }, timeoutMs);
 
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          retryOptions: { attempts: 1 },
-          fetch: createAbortableFetch(timeoutController.signal),
-        },
-      });
       const response = await Promise.race([
         ai.models.generateContent({
           model,
@@ -107,6 +110,7 @@ async function callGeminiWithTimeout(
             temperature: 0.1,
             maxOutputTokens: 1024,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            abortSignal: timeoutController.signal,
           },
         }),
         timeoutPromise,
@@ -147,7 +151,37 @@ function getClientIdentifier(request: Request): string {
   return (directIp || forwardedIp || "unknown").slice(0, 128);
 }
 
+function isSameOriginRequest(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+
+  const host = request.headers.get("host");
+  if (!host) return false;
+
+  try {
+    const requestUrl = new URL(request.url);
+    const originUrl = new URL(origin);
+    const hostUrl = new URL(`${originUrl.protocol}//${host}`);
+    return (
+      originUrl.origin === origin &&
+      originUrl.origin === requestUrl.origin &&
+      hostUrl.username === "" &&
+      hostUrl.password === "" &&
+      hostUrl.pathname === "/" &&
+      hostUrl.search === "" &&
+      hostUrl.hash === "" &&
+      hostUrl.host === originUrl.host
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return requestError("Cross-origin request rejected", 403);
+  }
+
   const contentType = request.headers
     .get("content-type")
     ?.split(";")[0]
@@ -196,7 +230,7 @@ export async function POST(request: Request) {
       getRateLimitMessage(incident.languageCode, rateLimit.retryAfterSeconds),
       429,
       {
-      "Retry-After": String(rateLimit.retryAfterSeconds),
+        "Retry-After": String(rateLimit.retryAfterSeconds),
       },
     );
   }

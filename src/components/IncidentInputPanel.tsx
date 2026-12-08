@@ -144,7 +144,7 @@ export default function IncidentInputPanel({
           onPaste={handlePaste}
           placeholder={placeholder}
           rows={5}
-          className="w-full resize-y rounded-xl border border-slate-600 bg-slate-950 p-4 text-base leading-relaxed text-white placeholder:text-slate-500 focus-visible:border-cyan-400 focus-visible:outline-none"
+          className="w-full resize-y rounded-xl border border-slate-600 bg-slate-950 p-4 text-base leading-relaxed text-white placeholder:text-slate-400 focus-visible:border-cyan-400 focus-visible:outline-none"
         />
         <p className="mt-2 text-xs text-slate-400">{copy.pasteHint}</p>
 
@@ -184,7 +184,7 @@ export default function IncidentInputPanel({
           />
           <label
             htmlFor="incident-image"
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-4 py-2 font-semibold text-slate-100 hover:bg-slate-700"
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-4 py-2 font-semibold text-slate-100 hover:bg-slate-700 focus-within:ring-2 focus-within:ring-cyan-400 focus-within:ring-offset-2 focus-within:ring-offset-slate-950"
           >
             <ImageIcon aria-hidden="true" size={18} />
             {copy.attachPhoto}
@@ -192,7 +192,7 @@ export default function IncidentInputPanel({
 
           <button
             type="button"
-            aria-label="Voice Input"
+            aria-label={copy.voiceInput}
             aria-pressed={isRecording}
             onClick={onToggleListening}
             className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg border px-4 py-2 font-semibold ${
@@ -206,8 +206,17 @@ export default function IncidentInputPanel({
             ) : (
               <Mic aria-hidden="true" size={18} />
             )}
-            {isRecording ? copy.listening : copy.voiceInput}
+            {copy.voiceInput}
           </button>
+          {isRecording && (
+            <span
+              role="status"
+              aria-live="polite"
+              className="text-sm text-rose-200"
+            >
+              {copy.listening}
+            </span>
+          )}
 
           <button
             type="submit"
