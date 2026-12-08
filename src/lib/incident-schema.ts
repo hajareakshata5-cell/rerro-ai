@@ -74,6 +74,11 @@ export function detectLanguageCode(text: string): SupportedLanguageCode {
       "झालेली",
       "गळती",
       "गळत",
+      "धूर",
+      "धोका",
+      "झडप",
+      "तुटली",
+      "बिघाड",
       "कृपया",
       "ताबडतोब",
       "करावे",
@@ -106,6 +111,12 @@ export function detectLanguageCode(text: string): SupportedLanguageCode {
       "रहा",
       "रही",
       "पहनें",
+      "लीक",
+      "रिसाव",
+      "धुआँ",
+      "धुआं",
+      "खतरा",
+      "वाल्व",
       "कृपया",
       "तुरंत",
     ];
@@ -181,16 +192,19 @@ export function parseIncidentAnalysis(
 const MAX_PROMPT_LENGTH = 10_000;
 const MAX_IMAGE_LENGTH = 1_500_000;
 const dataImagePattern =
-  /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+  /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/u;
 const base64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function isSupportedImage(value: string): boolean {
   if (value.length > MAX_IMAGE_LENGTH) return false;
 
   const dataUrlMatch = dataImagePattern.exec(value);
-  const base64 = dataUrlMatch ? dataUrlMatch[1] : value;
-
-  return base64.length > 0 && base64Pattern.test(base64);
+  return Boolean(
+    dataUrlMatch &&
+      dataUrlMatch[1].length > 0 &&
+      dataUrlMatch[1].length % 4 === 0 &&
+      base64Pattern.test(dataUrlMatch[1]),
+  );
 }
 
 export function parseIncidentRequest(value: unknown): IncidentRequest | null {
