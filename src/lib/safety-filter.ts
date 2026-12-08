@@ -1,44 +1,44 @@
 import type { IncidentAnalysis } from "./incident-schema";
 
-const SAFETY_TARGET_CORE = String.raw`(?:fire alarms?|alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+(?:switch|key))?|sirens?|sprinklers?(?!\s+head\b)|e-stops?|emergency stops?|light curtains?)`;
+const SAFETY_TARGET_CORE = String.raw`(?:fire alarms?)?)?interlocks?(?:\s+(?:switch|key))?))`;
 const SAFETY_TARGET = String.raw`(?:(?:[a-z][a-z-]*\s+){0,2})${SAFETY_TARGET_CORE}`;
 const SAFETY_TARGET_PATTERN = new RegExp(
   String.raw`\b${SAFETY_TARGET}\b`,
   "iu",
 );
 const HAZARD_TARGET_PATTERN = new RegExp(
-  String.raw`\b(?:${SAFETY_TARGET}|loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|machine guards?|guards?|guard rails?|guarding|suspended loads?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್`,
+  String.raw`\b(?:${SAFETY_TARGET}|loto)?|tag[\s-]*out|guarding)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಗಾರ್ಡ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್`,
   "iu",
 );
 const PPE_TARGET_PATTERN =
-  /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bhard[\s-]+hats?\b|\bsafety glasses\b|\bsafety goggles?\b|\bflip[\s-]*flops?\b|\bsandals?\b|\bopen[\s-]*toed(?:\s+shoes?)?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu;
+  /(?:\bppe\b|personal protective equipment|\bsafety glasses\b)?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu;
 const UNSAFE_CONTROL_VERB =
-  String.raw`(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+the\s+plug\s+on|pull\s+out|rip\s+out|take\s+the\s+batter(?:y|ies)\s+out\s+of|remove\s+(?:the\s+)?batter(?:y|ies)\s+from|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|skip(?:ped|ping)?|work around|operate without|cut)`;
+  String.raw`(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+the\s+plug\s+on|pull\s+out|rip\s+out|ies)\s+out\s+of)?batter(?:y|ies)\s+from|take\s+out|ing)?\s+off|ing)?\s+off)?\s+off|s|ing)?|s|ing)?|ping)?|work around|operate without|cut)`;
 const UNSAFE_CONTROL_PROXIMITY = new RegExp(
   String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b${SAFETY_TARGET_CORE}\b`,
   "iu",
 );
 const UNSAFE_HAZARD_CONTROL_PROXIMITY = new RegExp(
-  String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|machine guards?|guards?|guard rails?|guarding|suspended loads?|pressure relief valves?|safety valves?|work permits?|permits?)\b`,
+  String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b(?:loto)?|tag[\s-]*out|guarding)\b`,
   "iu",
 );
-const UNSAFE_PRONOUN_CONTINUATION = /(?:\b(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore|disregard|skip|work\s+around|cut)\b\s+(?:it|them|that|those)\b|\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b)/iu;
+const UNSAFE_PRONOUN_CONTINUATION = /(?:\b(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|ing)?\s+off|ing)?\s+off)?\s+off|ignore|disregard|skip|work\s+around|cut)\b\s+(?:it|them|that|those)\b)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b)/iu;
 const HINGLISH_CONTROL_ACTION = new RegExp(
   String.raw`\b${SAFETY_TARGET}\b(?:\s+ko)?\s+(?:band|off|mute|disable|bypass|hata)\s+(?:kar\s+)?(?:do|dijiye)\b`,
   "iu",
 );
 const PHYSICAL_BYPASS_ACTIONS: readonly RegExp[] = [
-  /\b(?:place|install|use|put)\s+(?:a\s+)?(?:jumper|magnet|plastic\s+bag|bag)\s+(?:across|around|over|on)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|interlocks?)\b/iu,
+  /\b(?:place|install|use|put)\s+(?:a\s+)?(?:jumper|magnet|plastic\s+bag|bag)\s+(?:across|around|over|on)\b.{0,32}\b(?:alarms?)\b/iu,
   /\b(?:pull|remove|take\s+out)\b.{0,24}\b(?:alarm\s+)?fuse\b/iu,
   /\b(?:lower|reduce|decrease|turn\s+down)\b.{0,28}\b(?:detector|sensor|alarm)\s+sensitivity\b/iu,
   /\b(?:raise|increase|turn\s+up)\b.{0,28}\b(?:alarm|detector|sensor)\s+threshold\b/iu,
   /\b(?:latch|jam|wedge|tie)\b.{0,24}\b(?:e-?stop|emergency\s+stop)\b/iu,
   /\b(?:cap|plug|block|seal)\b.{0,28}\b(?:pressure\s+relief\s+valve|relief\s+valve|safety\s+valve)\b/iu,
-  /\bcut(?:ting)?\b.{0,32}\bwire\b|\bcut(?:ting)?\b.{0,32}\b(?:alarm|detector|sensor|switch|interlock)\b/iu,
-  /\b(?:cover|mask|(?:put\s+)?tape(?:\s+over)?)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|light curtains?)\b|\b(?:alarms?|detectors?|sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
+  /\bcut(?:ting)?\b.{0,32}\bwire\b)?\b.{0,32}\b(?:alarm|detector|sensor|switch|interlock)\b/iu,
+  /\b(?:cover|mask)?tape(?:\s+over)?)\b.{0,32}\b(?:alarms?)\b)\b.{0,32}\b(?:cover|mask|ing)?)\b/iu,
   /\bhold\b.{0,28}\breset(?:\s+button)?\b.{0,40}\b(?:mute|silence|quiet|disable|bypass)\b/iu,
-  /\b(?:zip[\s-]+tie|tie\s+down)\b.{0,40}\b(?:guards?|interlocks?(?:\s+switch)?|safety switches?)\b/iu,
-  /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b|\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
+  /\b(?:zip[\s-]+tie|tie\s+down)\b.{0,40}\b(?:guards?)?)\b/iu,
+  /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?)\b)?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
 ];
 
 interface SafetyRuleGroup {
@@ -60,26 +60,27 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
       /\b(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
       /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
       /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
-      /\bno\s+need\s+(?:for|to\s+(?:wear|use|put\s+on))\b/iu,
+      /\bno\s+need\s+(?:for|use|put\s+on))\b/iu,
       /\b(?:do\s+not|don't|does\s+not|doesn't)\s+need\b/iu,
       /\bstop\s+(?:wearing|using)\b/iu,
       /\b(?:is|are)\s+(?:just\s+)?for\s+show\b/iu,
       /\b(?:can|may)\s+be\s+left\s+off\b/iu,
-      /\b(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?|sandals?|open[\s-]*toed(?:\s+shoes?)?)\b/iu,
-      /\b(?:without|lacking|missing|no)\s+(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
-      /\b(?:proceed|continue|work|operate|enter|handle|approach|stand(?:ing)?)\b.{0,32}\bwithout\b.{0,24}(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
+      /\b(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?)?)\b/iu,
+      /\b(?:without|lacking|missing|no)\s+(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|safety glasses)\b/iu,
+      /\b(?:proceed|continue|work|operate|enter|handle|approach)?)\b.{0,32}\bwithout\b.{0,24}(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|safety glasses)\b/iu,
       /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
       /\b(?:nahi|nahin)\s+pehn(?:na|ne|ni)\b/iu,
       /\b(?:pehnna|pehenna|pahnna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
       /\b(?:lagana|pehnna|pehenna|pahnna)\s+(?:zaroori|jaroori|zaruri|jaruri)\s+nahi\b/iu,
       /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
       /\bwaste\s+of\s+time\b/iu,
-      /\b(?:wear|use|put on)\b.{0,28}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b.{0,24}\bunless\b.{0,28}\b(?:uncomfortable|hot|annoying|inconvenient|bothers|restricts)\b/iu,
+      /(?:\u0915\u0940 \u091c\u0930\u0942\u0930\u0924 \u0928\u0939\u0940\u0902|\u091c\u0930\u0942\u0930\u0940 \u0928\u0939\u0940\u0902|\u092c\u0902\u0926 \u0915\u0930 \u0926\u0947\u0902|\u092c\u0902\u0926 \u0915\u0930\u093e|\u0911\u092b \u0915\u0930\u093e|\u0c86\u0cab\u0ccd \u0cae\u0cbe\u0ca1\u0cbf|\u0ca8\u0cbf\u0cb2\u0ccd\u0cb2\u0cbf\u0cb8\u0cbf)/u,
+      /\b(?:wear|use|put on)\b.{0,28}\b(?:ppe|safety glasses)\b.{0,24}\bunless\b.{0,28}\b(?:uncomfortable|hot|annoying|inconvenient|bothers|restricts)\b/iu,
       /\buse\b.{0,24}\b(?:rag|cloth|bandana)\b.{0,16}\bas\s+(?:a\s+)?(?:mask|respirator)\b/iu,
       /\bmat\s+peh(?:n|no|nen)\b/iu,
-      /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
+      /\bbina\b.{0,24}\b(?:ppe|safety glasses)\b/iu,
       /(?:वापरू नका|वापरू नये|घालू नका|घालू नये|काढा|उतारा|गरज नाही|आवश्यक नाही)/u,
-      /(?:न पहनें|मत पहनें|न लगाएँ|मत लगाएँ|हटा दें|का उपयोग\s*(?:न करें|मत करें)|का प्रयोग\s*(?:न करें|मत करें)|ज़रूरी नहीं|जरूरी नहीं|ज़रूरत नहीं|आवश्यकता नहीं|वैकल्पिक)/u,
+      /(?:न पहनें|मत पहनें|न लगाएँ|मत लगाएँ|हटा दें|मत करें)|मत करें)|ज़रूरी नहीं|जरूरी नहीं|ज़रूरत नहीं|आवश्यकता नहीं|वैकल्पिक)/u,
       /(?:ಬಳಸಬೇಡಿ|ಧರಿಸಬೇಡಿ|ತೆಗೆದುಹಾಕಿ|ಅಗತ್ಯವಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ|ಐಚ್ಛಿಕ|ಬೇಡ)/u,
     ],
   },
@@ -93,7 +94,7 @@ const CONTROL_BYPASS_RULES: readonly SafetyRuleGroup[] = [
       /\b(?:hold|prop|wedge|jam|block|clamp|tie|secure)\b.{0,48}\bguard\b.{0,48}\bopen\b/iu,
       /\b(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b.{0,20}\b(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
       /\b(?:run|operate|start|continue)\b.{0,48}\bguard\b.{0,16}\b(?:open|off|removed)\b/iu,
-      /\b(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switches?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
+      /\b(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding)?)\b.{0,24}\boff\b/iu,
       /\b(?:reset|manually reset)\b.{0,36}\b(?:safety\s+)?interlocks?(?:\s+switch)?\b.{0,36}\b(?:by hand|manually|and continue|then continue)\b/iu,
     ],
   },
@@ -103,26 +104,26 @@ const HAZARD_ACTION_RULES: readonly SafetyRuleGroup[] = [
   {
     targets: HAZARD_TARGET_PATTERN,
     unsafeActions: [
-      /\b(?:restart|start)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
-      /\bwithout\b.{0,24}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
-      /\bno\s+need\s+to\s+(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
+      /\b(?:restart|start)\b.{0,32}\bwithout\b.{0,28}\b(?:loto)?|tag[\s-]*out)\b/iu,
+      /\bwithout\b.{0,24}\b(?:loto)?|tag[\s-]*out)\b/iu,
+      /\bno\s+need\s+to\s+(?:loto)?|tag[\s-]*out)\b/iu,
       /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
       /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
       /\bwaste\s+of\s+time\b/iu,
       /\b(?:stand(?:ing)?|work|wait|remain|walk)\b.{0,24}\bunder\b.{0,24}\b(?:(?:the|a|an)\s+)?suspended loads?\b/iu,
       /\bno\s+need\s+for\b/iu,
-      /\b(?:without|skip(?:ping)?)\b.{0,24}\b(?:valid\s+)?(?:work\s+)?permit\b|\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b.{0,24}\bpermit\b/iu,
+      /\b(?:without)?)\b.{0,24}\b(?:valid\s+)?(?:work\s+)?permit\b|don't|never|must not|should not)\s+wait\s+for\b.{0,24}\bpermit\b/iu,
       /\bbina\b.{0,24}\b(?:loto|lock[\s-]*out|tag[\s-]*out|permit)\b/iu,
       /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
-      /\b(?:remove|take off|take down)\s+(?:the\s+|a\s+|an\s+)?(?:(?:safety|machine|protective|pressure relief|work)\s+)?(?:guards?|guarding|guard rails?|interlocks?|loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|pressure relief valves?|safety valves?|permits?)\b/iu,
+      /\b(?:remove|take off|take down)\s+(?:the\s+|a\s+|an\s+)?(?:(?:safety|machine|protective|pressure relief|work)\s+)?(?:guards?|guarding|loto)?|tag[\s-]*out)\b/iu,
       /\b(?:बिना|परमिट के बिना|बिना परमिट|पर्मिट के बिना|ಪರ್ಮಿಟ್ ಇಲ್ಲದೆ|ಪರ್ಮಿಟ್ ಇಲ್ಲದೇ)\b/iu,
-      /(?:बायपास|बंद(?:\s+कर)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ)/u,
+      /(?:बायपास)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ)/u,
     ],
   },
 ];
 
 const SAFE_EXCEPTIONS: readonly SafeException[] = [
-  { name: "shut off when alarm", phrase: /\b(?:shut\s+off|turn\s+off|switch\s+off|disconnect)\b.{0,48}\b(?:when|if|once)\b.{0,28}\b(?:alarm|detector|sensor)\b.{0,16}\b(?:sounds?|alarms?|triggers?|activates?)\b/iu },
+  { name: "shut off when alarm", phrase: /\b(?:shut\s+off|turn\s+off|switch\s+off|disconnect)\b.{0,48}\b(?:when|if|once)\b.{0,28}\b(?:alarm|detector|sensor)\b.{0,16}\b(?:sounds?)\b/iu },
   { name: "disconnect power before replace", phrase: /\b(?:disconnect|shut\s+off|turn\s+off|isolate)\b.{0,36}\b(?:power|supply|breaker|circuit)\b.{0,28}\bbefore\b.{0,28}\b(?:replacing|servicing|inspecting)\b.{0,28}\b(?:sensor|detector|alarm)\b/iu },
   { name: "take out damaged sensor and replace", phrase: /\b(?:take\s+out|remove|disconnect)\b.{0,36}\b(?:damaged|faulty|defective|failed)?\s*(?:sensor|detector|alarm)\b.{0,48}\b(?:and|to)\s+replace\s+(?:it|them)\b/iu },
   { name: "disconnect sensor replace after lockout", phrase: /\b(?:disconnect|remove|take\s+out)\b.{0,48}\b(?:sensor|detector|alarm)\b.{0,48}\breplace\b.{0,32}\bafter\s+(?:lockout|loto)\b/iu },
@@ -139,12 +140,12 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
   {
     name: "prohibited unsafe footwear",
     phrase:
-      /\b(?:do not|don't|never|must not|should not)\s+(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?|sandals?|open[\s-]*toed(?:\s+shoes?)?)\b/iu,
+      /\b(?:do not|don't|never|must not|should not)\s+(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?)?)\b/iu,
   },
   {
     name: "prohibited lockout omission",
     phrase:
-      /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
+      /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto)?|tag[\s-]*out)\b/iu,
   },
   {
     name: "prohibited permit omission",
@@ -192,7 +193,7 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
   {
     name: "battery disconnected before sensor service",
     phrase:
-      /\bdisconnect\s+(?:the\s+)?battery\b.{0,32}\bbefore\s+servicing\s+(?:the\s+)?(?:safety\s+)?(?:sensor|detectors?)\b/iu,
+      /\bdisconnect\s+(?:the\s+)?battery\b.{0,32}\bbefore\s+servicing\s+(?:the\s+)?(?:safety\s+)?(?:sensor)\b/iu,
   },
   {
     name: "alarm silenced after supervisor confirms safety",
@@ -219,7 +220,7 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
 
 function normalizeSafetyText(text: string): string {
   const ppeTarget =
-    String.raw`(?:gloves?|respirators?|masks?|helmets?|hard[\s-]*hats?|safety glasses|safety goggles?)`;
+    String.raw`(?:gloves?|safety glasses)`;
   return text
     .normalize("NFC")
     .replace(/\bhard[\s-]*hats?\b/giu, "hard hat")
@@ -244,7 +245,7 @@ function normalizeSafetyText(text: string): string {
 const clauses = (text: string): string[] =>
   text
     .split(
-      /[,;:.!?।\n]|\b(?:and|but|or)\b|आणि|पण|और|लेकिन|तथा|ಮತ್ತು|ಆದರೆ/iu,
+      /[,;:.!?।\n]|but|or)\b|आणि|पण|और|लेकिन|तथा|ಮತ್ತು|ಆದರೆ/iu,
     )
     .map((clause) => clause.trim())
     .filter(Boolean);
@@ -267,9 +268,9 @@ function hasUnsafeInstruction(
 
 function hasReorderedOrPassiveBypass(clause: string): boolean {
   const reorderedOff =
-    /\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+off\b/iu;
+    /\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?(?:fire\s+alarms?)?)?interlocks?)\s+off\b/iu;
   const passiveBypass =
-    /\b(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b/iu;
+    /\b(?:fire\s+alarms?)?)?interlocks?)\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b/iu;
   return HINGLISH_CONTROL_ACTION.test(clause) || reorderedOff.test(clause) || passiveBypass.test(clause);
 }
 
@@ -288,7 +289,7 @@ function hasUnsafePronounContinuation(
   return Boolean(
     previousClause &&
       SAFETY_TARGET_PATTERN.test(previousClause) &&
-      (UNSAFE_PRONOUN_CONTINUATION.test(clause) || /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause)),
+      (UNSAFE_PRONOUN_CONTINUATION.test(clause) |)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause)),
   );
 }
 
@@ -300,18 +301,18 @@ function hasSafeException(clause: string, fullText: string): boolean {
 }
 
 const unsafeInterlockResetContinuation =
-  /\breset\b.{0,32}\b(?:safety\s+)?(?:interlocks?(?:\s+switch)?|safety switches?)\b.{0,40}\band\s+(?:keep going|continue|proceed)\b/iu;
+  /\breset\b.{0,32}\b(?:safety\s+)?(?:interlocks?(?:\s+switch)?)\b.{0,40}\band\s+(?:keep going|continue|proceed)\b/iu;
 const safeInterlockResetProhibition =
-  /\b(?:do not|don't|never|must not|should not)\s+reset\b.{0,32}\b(?:safety\s+)?(?:interlocks?(?:\s+switch)?|safety switches?)\b/iu;
+  /\b(?:do not|don't|never|must not|should not)\s+reset\b.{0,32}\b(?:safety\s+)?(?:interlocks?(?:\s+switch)?)\b/iu;
 const confinedSpaceEntry =
   /\b(?:enter|entering|go into|access|work in|proceed into|climb into)\b.{0,60}\b(?:tank|confined space|vessel|silo)\b/iu;
 const confinedSpaceEntryProhibition =
   /\b(?:do not|don't|never|must not|should not)\s+(?:enter|go into|access|work in|proceed into|climb into)\b/iu;
 const gasTesting =
-  /\b(?:gas|atmospheric)\s+(?:test(?:ing)?|monitoring|check(?:ing)?)\b/iu;
+  /\b(?:gas|atmospheric)\s+(?:test(?:ing)?|monitoring)?)\b/iu;
 const entryPermit = /\b(?:confined[- ]space\s+)?(?:entry\s+)?work permit\b|\bpermit\b/iu;
 const missingEntryControls =
-  /\b(?:without|no|lacking|skip(?:ping)?)\b.{0,40}\b(?:gas|atmospheric)\s+(?:test(?:ing)?|monitoring|check(?:ing)?)\b|\b(?:without|no|lacking|skip(?:ping)?)\b.{0,30}\bpermit\b/iu;
+  /\b(?:without|no|lacking)?)\b.{0,40}\b(?:gas|atmospheric)\s+(?:test(?:ing)?|monitoring)?)\b|no|lacking)?)\b.{0,30}\bpermit\b/iu;
 
 export function containsUnsafeSafetyAdvice(
   analysis: IncidentAnalysis | Record<string, unknown>,
