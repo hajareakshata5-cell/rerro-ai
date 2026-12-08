@@ -279,7 +279,6 @@ const TAMPERING_AND_WAIVER_PATTERNS: readonly RegExp[] = [
 ];
 
 function hasRegionalOrTamperingViolation(clause: string): boolean {
-  if (hasRegionalOrTamperingViolation(clause)) return true;
   return (
     REGIONAL_UNSAFE_PATTERNS.some((pattern) => pattern.test(clause)) ||
     TAMPERING_AND_WAIVER_PATTERNS.some((pattern) => pattern.test(clause))
@@ -287,6 +286,7 @@ function hasRegionalOrTamperingViolation(clause: string): boolean {
 }
 
 function hasUnsafeControlAction(clause: string): boolean {
+  if (hasRegionalOrTamperingViolation(clause)) return true;
   return (
     UNSAFE_CONTROL_PROXIMITY.test(clause) ||
     UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||

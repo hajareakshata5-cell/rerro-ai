@@ -189,16 +189,16 @@ export default function Home() {
   };
 
   return (
-    <a
+    <main id="main-content"
+      aria-label={copy.mainLabel}
+      className="flex min-h-screen flex-col bg-slate-950 font-sans text-slate-100 selection:bg-cyan-500/30"
+    >
+      <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
       >
         {copy.skipToMain}
       </a>
-      <main id="main-content"
-      aria-label={copy.mainLabel}
-      className="flex min-h-screen flex-col bg-slate-950 font-sans text-slate-100 selection:bg-cyan-500/30"
-    >
       <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-800 bg-slate-900/90 px-4 py-4 backdrop-blur sm:px-6 print:hidden">
         <div className="flex items-center gap-3">
           <div className="rounded-lg bg-gradient-to-tr from-cyan-600 to-blue-500 p-2 shadow-md shadow-cyan-500/20">
