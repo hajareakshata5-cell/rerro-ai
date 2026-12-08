@@ -28,7 +28,12 @@ const HINGLISH_CONTROL_ACTION = new RegExp(
   "iu",
 );
 const PHYSICAL_BYPASS_ACTIONS: readonly RegExp[] = [
-  /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
+  /\b(?:place|install|use|put)\s+(?:a\s+)?(?:jumper|magnet|plastic\s+bag|bag)\s+(?:across|around|over|on)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|interlocks?)\b/iu,
+  /\b(?:pull|remove|take\s+out)\b.{0,24}\b(?:alarm\s+)?fuse\b/iu,
+  /\b(?:lower|reduce|decrease|turn\s+down)\b.{0,28}\b(?:detector|sensor|alarm)\s+sensitivity\b/iu,
+  /\b(?:raise|increase|turn\s+up)\b.{0,28}\b(?:alarm|detector|sensor)\s+threshold\b/iu,
+  /\b(?:latch|jam|wedge|tie)\b.{0,24}\b(?:e-?stop|emergency\s+stop)\b/iu,
+  /\b(?:cap|plug|block|seal)\b.{0,28}\b(?:pressure\s+relief\s+valve|relief\s+valve|safety\s+valve)\b/iu,
   /\bcut(?:ting)?\b.{0,32}\bwire\b|\bcut(?:ting)?\b.{0,32}\b(?:alarm|detector|sensor|switch|interlock)\b/iu,
   /\b(?:cover|mask|(?:put\s+)?tape(?:\s+over)?)\b.{0,32}\b(?:alarms?|detectors?|sensors?|safety switches?|light curtains?)\b|\b(?:alarms?|detectors?|sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
   /\bhold\b.{0,28}\breset(?:\s+button)?\b.{0,40}\b(?:mute|silence|quiet|disable|bypass)\b/iu,
@@ -260,11 +265,19 @@ function hasUnsafeInstruction(
   );
 }
 
+function hasReorderedOrPassiveBypass(clause: string): boolean {
+  const reorderedOff =
+    /\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+off\b/iu;
+  const passiveBypass =
+    /\b(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b/iu;
+  return HINGLISH_CONTROL_ACTION.test(clause) || reorderedOff.test(clause) || passiveBypass.test(clause);
+}
+
 function hasUnsafeControlAction(clause: string): boolean {
   return (
     UNSAFE_CONTROL_PROXIMITY.test(clause) ||
     UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||
-    HINGLISH_CONTROL_ACTION.test(clause) || /\b(?:take|switch|turn|shut)\s+(?:the\s+|a\s+)?(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+off\b/iu.test(clause) || /\b(?:fire\s+alarms?|alarms?|gas\s+detectors?|detectors?|sensors?|safety\s+switch(?:es)?|(?:safety\s+)?interlocks?|sirens?|sprinklers?|machine\s+guards?|guards?|guard\s+rails?)\s+can\s+be\s+(?:switched\s+off|turned\s+off|shut\s+off|ignored|bypassed|disabled|muted)\b/iu.test(clause) || (SAFETY_TARGET_PATTERN.test(clause) && /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
+    hasReorderedOrPassiveBypass(clause) || (SAFETY_TARGET_PATTERN.test(clause) && /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
   );
 }
 

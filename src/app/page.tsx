@@ -205,7 +205,7 @@ export default function Home() {
             <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold tracking-wide text-white">
               RERRO
               <span className="rounded-full border border-cyan-800 bg-cyan-950 px-2 py-1 text-xs text-cyan-300">
-                RERRO Safety Triage
+                {language === "mr-IN" ? "RERRO ??????? ???????" : language === "hi-IN" ? "RERRO ??????? ???????" : language === "kn-IN" ? "RERRO ???????? ???????" : "RERRO Safety Triage"}
               </span>
             </h1>
             <p className="text-xs text-slate-300">{copy.headerSubtitle}</p>
