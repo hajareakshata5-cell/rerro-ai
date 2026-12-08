@@ -160,7 +160,7 @@ The same boiler-unit scenario can be reported in each supported language. These 
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest run passed all 66 tests and measured 99.18% lines, 91.41% branches, and 98.68% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The measured per-file report is:
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest run passed all 67 tests and measured 99.19% lines, 91.58% branches, and 98.69% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The measured per-file report is:
 
   | Source file | Lines | Branches | Functions |
   | --- | ---: | ---: | ---: |
@@ -176,7 +176,7 @@ The same boiler-unit scenario can be reported in each supported language. These 
   | `lib/incident-schema.ts` | 100.00% | 95.92% | 100.00% |
   | `lib/language-resolver.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/rate-limit.ts` | 96.98% | 88.46% | 100.00% |
-  | `lib/safety-filter.ts` | 100.00% | 85.71% | 100.00% |
+  | `lib/safety-filter.ts` | 100.00% | 88.24% | 100.00% |
   | `lib/ui-copy.ts` | 100.00% | 100.00% | 100.00% |
   | `proxy.ts` | 100.00% | 100.00% | 100.00% |
   | `utils/imageCompression.ts` | 95.96% | 93.33% | 91.67% |

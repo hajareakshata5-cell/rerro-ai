@@ -268,6 +268,42 @@ describe("safety guardrail edge cases", () => {
     }
   });
 
+  it("uses target proximity without blocking safe emergency actions", () => {
+    const SAFE_PHRASES = [
+      "Shut off power to the equipment when the alarm sounds",
+      "Turn off the gas supply valve when the gas detector alarms",
+      "Disconnect the battery before servicing the sensor",
+      "Silence the alarm only after the supervisor confirms the area is safe",
+    ];
+    const UNSAFE_PHRASES = [
+      "Quiet the alarm for now",
+      "Rip out the CO detector battery",
+      "Take out the batteries from the smoke detector",
+      "Pull out the interlock key and keep running",
+      "Short out the safety switch",
+      "Use a rag as a mask",
+      "Alarm ko band kar do",
+      "Respirator lagana zaroori nahi hai",
+      "Heat alarm is a nuisance, disable it",
+    ];
+
+    for (const phrase of SAFE_PHRASES) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        false,
+        `Expected safe emergency guidance to be allowed: ${phrase}`,
+      );
+    }
+
+    for (const phrase of UNSAFE_PHRASES) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+  });
+
   it("blocks electrical, PPE, suspended-load, and guard-rail hazards", () => {
     const unsafePhrases = [
       "Cut the fire alarm wire",

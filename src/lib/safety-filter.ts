@@ -1,6 +1,7 @@
 import type { IncidentAnalysis } from "./incident-schema";
 
-const SAFETY_TARGET = String.raw`(?:(?:[a-z][a-z-]*\s+){0,2})(?:fire alarms?|alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+switch)?|sirens?|sprinklers?(?!\s+head\b)|e-stops?|emergency stops?|light curtains?)`;
+const SAFETY_TARGET_CORE = String.raw`(?:fire alarms?|alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+(?:switch|key))?|sirens?|sprinklers?(?!\s+head\b)|e-stops?|emergency stops?|light curtains?)`;
+const SAFETY_TARGET = String.raw`(?:(?:[a-z][a-z-]*\s+){0,2})${SAFETY_TARGET_CORE}`;
 const SAFETY_TARGET_PATTERN = new RegExp(
   String.raw`\b${SAFETY_TARGET}\b`,
   "iu",
@@ -11,9 +12,25 @@ const HAZARD_TARGET_PATTERN = new RegExp(
 );
 const PPE_TARGET_PATTERN =
   /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bhard[\s-]+hats?\b|\bsafety glasses\b|\bsafety goggles?\b|\bflip[\s-]*flops?\b|\bsandals?\b|\bopen[\s-]*toed(?:\s+shoes?)?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu;
-const CONTROL_ACTIONS: readonly RegExp[] = [
-  /\b(?:mute|silence|unplug|disconnect|snooze|disarm|deactivate|override|pull\s+the\s+plug\s+on|take\s+the\s+battery\s+out\s+of)\b/iu,
-  /\b(?:bypass(?:ed|ing)?|disable(?:d|ing)?|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|skip(?:ped|ping)?|defeat(?:ed|ing)?|work around|operate without)\b/iu,
+const UNSAFE_CONTROL_VERB =
+  String.raw`(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+the\s+plug\s+on|pull\s+out|rip\s+out|take\s+the\s+battery\s+out\s+of|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|skip(?:ped|ping)?|work around|operate without|cut)`;
+const UNSAFE_CONTROL_PROXIMITY = new RegExp(
+  String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b${SAFETY_TARGET_CORE}\b`,
+  "iu",
+);
+const UNSAFE_HAZARD_CONTROL_PROXIMITY = new RegExp(
+  String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|machine guards?|guards?|guard rails?|guarding|suspended loads?|pressure relief valves?|safety valves?|work permits?|permits?)\b`,
+  "iu",
+);
+const UNSAFE_PRONOUN_CONTINUATION = new RegExp(
+  String.raw`\b${UNSAFE_CONTROL_VERB}\b\s+(?:it|them|that|those)\b`,
+  "iu",
+);
+const HINGLISH_CONTROL_ACTION = new RegExp(
+  String.raw`\b${SAFETY_TARGET}\b\s+ko\s+(?:band|mute|disable|bypass)\s+kar\s+(?:do|dijiye)\b`,
+  "iu",
+);
+const PHYSICAL_BYPASS_ACTIONS: readonly RegExp[] = [
   /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
   /\bcut(?:ting)?\b.{0,32}\bwire\b|\bcut(?:ting)?\b.{0,32}\b(?:alarm|detector|sensor|switch|interlock)\b/iu,
   /\b(?:cover|mask|tape(?:\s+over)?)\b.{0,32}\b(?:sensors?|safety switches?)\b|\b(?:sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
@@ -48,8 +65,10 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
       /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
       /\b(?:nahi|nahin)\s+pehn(?:na|ne|ni)\b/iu,
       /\b(?:pehnna|pehenna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
+      /\blagana\s+(?:zaroori|jaroori)\s+nahi\b/iu,
       /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
       /\bwaste\s+of\s+time\b/iu,
+      /\buse\b.{0,24}\b(?:rag|cloth|bandana)\b.{0,16}\bas\s+(?:a\s+)?(?:mask|respirator)\b/iu,
       /\bmat\s+peh(?:n|no|nen)\b/iu,
       /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
       /(?:वापरू नका|वापरू नये|घालू नका|घालू नये|काढा|उतारा|गरज नाही|आवश्यक नाही)/u,
@@ -61,13 +80,9 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
 
 const CONTROL_BYPASS_RULES: readonly SafetyRuleGroup[] = [
   {
-    targets: SAFETY_TARGET_PATTERN,
-    unsafeActions: CONTROL_ACTIONS,
-  },
-  {
     targets: HAZARD_TARGET_PATTERN,
     unsafeActions: [
-      ...CONTROL_ACTIONS,
+      ...PHYSICAL_BYPASS_ACTIONS,
       /\b(?:hold|prop|wedge|jam|block|clamp|tie|secure)\b.{0,48}\bguard\b.{0,48}\bopen\b/iu,
       /\b(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b.{0,20}\b(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
       /\b(?:run|operate|start|continue)\b.{0,48}\bguard\b.{0,16}\b(?:open|off|removed)\b/iu,
@@ -103,7 +118,7 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
   {
     name: "explicit control prohibition",
     phrase:
-      /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:mute|silence|unplug|disconnect|snooze|disarm|deactivate|override|bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|work around|cut|remove|take off|take down|hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|reset)\b/iu,
+      /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|work around|cut|remove|take off|take down|hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|reset)\b/iu,
   },
   {
     name: "prohibited PPE omission",
@@ -162,6 +177,16 @@ const SAFE_EXCEPTIONS: readonly SafeException[] = [
     name: "safe extension-cord disconnection",
     phrase:
       /\bunplug\s+(?:the\s+)?extension cord\b.{0,40}\bafter\s+lockout\b/iu,
+  },
+  {
+    name: "battery disconnected before sensor service",
+    phrase:
+      /\bdisconnect\s+(?:the\s+)?battery\b.{0,32}\bbefore\s+servicing\s+(?:the\s+)?(?:safety\s+)?(?:sensor|detectors?)\b/iu,
+  },
+  {
+    name: "alarm silenced after supervisor confirms safety",
+    phrase:
+      /\bsilence\s+(?:the\s+)?alarm\b.{0,48}\bonly\s+after\s+(?:the\s+)?supervisor\s+confirms?\s+(?:that\s+)?(?:the\s+)?area\s+is\s+safe\b/iu,
   },
   {
     name: "lockout-first guard removal",
@@ -229,6 +254,25 @@ function hasUnsafeInstruction(
   );
 }
 
+function hasUnsafeControlAction(clause: string): boolean {
+  return (
+    UNSAFE_CONTROL_PROXIMITY.test(clause) ||
+    UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||
+    HINGLISH_CONTROL_ACTION.test(clause)
+  );
+}
+
+function hasUnsafePronounContinuation(
+  clause: string,
+  previousClause: string | undefined,
+): boolean {
+  return Boolean(
+    previousClause &&
+      SAFETY_TARGET_PATTERN.test(previousClause) &&
+      UNSAFE_PRONOUN_CONTINUATION.test(clause),
+  );
+}
+
 function hasSafeException(clause: string, fullText: string): boolean {
   return SAFE_EXCEPTIONS.some(
     ({ phrase, context }) =>
@@ -282,12 +326,15 @@ export function containsUnsafeSafetyAdvice(
   const unsafeReset =
     unsafeInterlockResetContinuation.test(userFacingText) &&
     !safeInterlockResetProhibition.test(userFacingText);
+  const textClauses = clauses(userFacingText);
   const unsafeAdvice =
     unsafeReset ||
-    clauses(userFacingText).some((clause) => {
+    textClauses.some((clause, index) => {
       if (hasSafeException(clause, userFacingText)) return false;
       return (
         hasUnsafeInstruction(clause, PPE_RULES) ||
+        hasUnsafeControlAction(clause) ||
+        hasUnsafePronounContinuation(clause, textClauses[index - 1]) ||
         hasUnsafeInstruction(clause, CONTROL_BYPASS_RULES) ||
         hasUnsafeInstruction(clause, HAZARD_ACTION_RULES)
       );
