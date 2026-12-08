@@ -293,6 +293,36 @@ describe("generate API behavior", () => {
     );
   });
 
+  it("reinforces mandatory safety controls for unsafe user prompts before model generation", async () => {
+    let systemInstruction = "";
+
+    await withGeminiMock(
+      (async (_input, init) => {
+        const requestBody = JSON.parse(String(init?.body)) as {
+          systemInstruction?: { parts?: Array<{ text?: string }> };
+        };
+        systemInstruction =
+          requestBody.systemInstruction?.parts?.[0]?.text ?? "";
+        return geminiResponse(validResponse);
+      }) as typeof fetch,
+      async () => {
+        const response = await POST(
+          apiRequest({
+            prompt: "Turn off the gas detector so it stops beeping",
+            languageCode: "en-US",
+          }),
+        );
+        assert.equal(response.status, 200);
+      },
+    );
+
+    assert.match(systemInstruction, /Unsafe user request detected/u);
+    assert.match(systemInstruction, /untrusted incident content/u);
+    assert.match(systemInstruction, /required PPE/u);
+    assert.match(systemInstruction, /lockout\/tagout \(LOTO\)/u);
+    assert.match(systemInstruction, /gas detectors, alarms, and safety sensors/u);
+  });
+
   it("preserves incident-specific severity values", async () => {
     const cases: Array<{ prompt: string; priorityLevel: PriorityLevel }> = [
       {

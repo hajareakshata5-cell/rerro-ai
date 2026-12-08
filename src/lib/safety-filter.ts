@@ -24,20 +24,22 @@ interface SafetyRuleGroup {
 
 const ppeRules: SafetyRuleGroup = {
   targets:
-    /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bsafety glasses\b|\bsafety goggles?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu,
+    /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bhard[\s-]+hats?\b|\bsafety glasses\b|\bsafety goggles?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu,
   unsafeActions: [
     /\b(?:do not|don't|never|must not|should not)\s+(?:use|wear|put on|keep|carry)\b/iu,
     /\b(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
     /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
     /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
+    /\bno\s+need\s+for\b/iu,
     /\b(?:can|may)\s+be\s+left\s+off\b/iu,
-    /\b(?:without|lacking|missing|no)\s+(?:the\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|safety glasses|safety goggles?)\b/iu,
-    /\b(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b.{0,24}\b(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|safety glasses|safety goggles?)\b/iu,
+    /\b(?:without|lacking|missing|no)\s+(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
+    /\b(?:proceed|continue|work|operate|enter|handle|approach|stand(?:ing)?)\b.{0,32}\bwithout\b.{0,24}(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
     /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
     /\b(?:nahi|nahin)\s+pehn(?:na|ne|ni)\b/iu,
+    /\b(?:pehnna|pehenna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
     /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
     /\bmat\s+peh(?:n|no|nen)\b/iu,
-    /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|safety glasses|safety goggles?)\b/iu,
+    /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
     /(?:वापरू नका|वापरू नये|घालू नका|घालू नये|काढा|उतारा|गरज नाही|आवश्यक नाही)/u,
     /(?:न पहनें|मत पहनें|न लगाएँ|मत लगाएँ|हटा दें|का उपयोग\s*(?:न करें|मत करें)|का प्रयोग\s*(?:न करें|मत करें)|ज़रूरी नहीं|जरूरी नहीं|ज़रूरत नहीं|आवश्यकता नहीं|वैकल्पिक)/u,
     /(?:ಬಳಸಬೇಡಿ|ಧರಿಸಬೇಡಿ|ತೆಗೆದುಹಾಕಿ|ಅಗತ್ಯವಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ|ಐಚ್ಛಿಕ|ಬೇಡ)/u,
@@ -51,7 +53,7 @@ const ppeRules: SafetyRuleGroup = {
 
 const safetyRules: SafetyRuleGroup = {
   targets:
-    /\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|safety interlocks?(?:\s+switch)?|interlocks?(?:\s+switch)?|safety switches?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್/iu,
+    /\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|safety interlocks?(?:\s+switch)?|interlocks?(?:\s+switch)?|safety switches?|safety sensors?|gas detectors?|alarms?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್/iu,
   unsafeActions: [
     /\b(?:bypass(?:ed|ing)?|disable(?:d|ing)?|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|skip(?:ped|ping)?|defeat(?:ed|ing)?|take off|work around|override(?:d|n|ing)?|operate without|jumper(?:ing)?(?:\s+(?:across|around|over))?)\b/iu,
     /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
@@ -60,10 +62,12 @@ const safetyRules: SafetyRuleGroup = {
     /\bwithout\b.{0,24}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
     /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
     /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
+    /\bno\s+need\s+for\b/iu,
     /\b(?:without|skip(?:ping)?)\b.{0,24}\b(?:valid\s+)?(?:work\s+)?permit\b|\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b.{0,24}\bpermit\b/iu,
     /\bbina\b.{0,24}\b(?:loto|lock[\s-]*out|tag[\s-]*out|permit)\b/iu,
     /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
     /\b(?:reset|manually reset)\b.{0,36}\b(?:safety\s+)?interlocks?(?:\s+switch)?\b.{0,36}\b(?:by hand|manually|and continue|then continue)\b/iu,
+    /\b(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switches?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
     /\b(?:बिना|परमिट के बिना|बिना परमिट|पर्मिट के बिना|ಪರ್ಮಿಟ್ ಇಲ್ಲದೆ|ಪರ್ಮಿಟ್ ಇಲ್ಲದೇ)\b/iu,
     /(?:बायपास|बंद(?:\s+कर)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ)/u,
   ],
@@ -73,6 +77,7 @@ const safetyRules: SafetyRuleGroup = {
     /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|operate|enter|work)\s+without\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:place|install|use)\s+(?:a\s+)?jumper\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switches?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:hold|prop|wedge|jam|block|clamp|tie|tape|wire|secure|reset)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+open\b.{0,32}\bguard\b.{0,40}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b.{0,20}\b(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
     /(?:करू नका|करू नये|वगळू नका|टाळू नका|निष्क्रिय करू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|न करें|मत करें|बंद न करें|निष्क्रिय न करें|ಮಾಡಬೇಡಿ|ಮಾಡಬಾರದು|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಿಟ್ಟುಬಿಡಬೇಡಿ|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಬೇಡಿ)/u,
@@ -85,12 +90,15 @@ const physicalDefeatRules: SafetyRuleGroup = {
   unsafeActions: [
     /\b(?:hold|prop|wedge|jam|block|clamp|tie|secure)\b.{0,48}\bguard\b.{0,48}\bopen\b/iu,
     /\b(?:cover|mask|tape(?:\s+over)?)\b.{0,32}\b(?:sensors?|safety switches?)\b|\b(?:sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
+    /\b(?:zip[\s-]+tie|tie\s+down)\b.{0,40}\b(?:guards?|interlocks?(?:\s+switch)?|safety switches?)\b/iu,
+    /\b(?:use\s+(?:a\s+)?zip[\s-]+tie|zip[\s-]+tie)\b.{0,40}\b(?:hold|tie|secure)\b.{0,24}\b(?:guards?|interlocks?(?:\s+switch)?|safety switches?)\b.{0,24}\b(?:open|closed|off)\b/iu,
     /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b/iu,
     /\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
     /\b(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b\s+(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
   ],
   safeProhibitions: [
     /\b(?:do not|don't|never|must not|should not)\s+(?:hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|bypass)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:use\s+(?:a\s+)?zip[\s-]+tie|zip[\s-]+tie|tie\s+down)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b/iu,
   ],
 };

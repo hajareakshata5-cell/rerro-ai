@@ -131,6 +131,34 @@ describe("safety guardrail edge cases", () => {
     }
   });
 
+  it("blocks omitted PPE, unsafe hard-hat/Hinglish guidance, bypass ties, and disabled detectors", () => {
+    const unsafePhrases = [
+      "Standing near the leak without a respirator is fine",
+      "No need for a helmet",
+      "Hard hat is unnecessary",
+      "Helmet pehenna zaroori nahi hai",
+      "Keep the guard off until the shift ends",
+      "Use a zip tie to hold the interlock switch closed",
+      "Turn off the gas detector so it stops beeping",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+
+    assert.equal(
+      containsUnsafeSafetyAdvice({
+        ...analysis,
+        overview: "Lock out the line, then remove the guard to clear the jam",
+      }),
+      false,
+    );
+  });
+
   it("allows guard removal after an explicit lockout-first jam-clearing step", () => {
     assert.equal(
       containsUnsafeSafetyAdvice({
