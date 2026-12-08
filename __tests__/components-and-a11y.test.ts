@@ -31,6 +31,10 @@ Object.defineProperties(globalThis, {
 });
 
 const { createRoot } = await import("react-dom/client");
+const [{ default: axe }, { default: Home }] = await Promise.all([
+  import("axe-core"),
+  import("../src/app/page.tsx"),
+]);
 
 after(() => dom.window.close());
 
@@ -312,6 +316,82 @@ describe("incident panels render accessible localized markup", () => {
       window.clearTimeout = originalClearTimeout;
       window.print = originalPrint;
       window.HTMLAnchorElement.prototype.click = originalAnchorClick;
+    }
+  });
+
+  it("smoke-tests the full page language and submission flow with axe", async () => {
+    const analysis = createFallbackAnalysis("en-US");
+    const requests: Array<{ prompt: string; languageCode: string }> = [];
+    const originalFetch = globalThis.fetch;
+    document.title = "RERRO accessibility test";
+    globalThis.fetch = async (_input, init) => {
+      requests.push(
+        JSON.parse(String(init?.body)) as {
+          prompt: string;
+          languageCode: string;
+        },
+      );
+      return new Response(JSON.stringify(analysis), {
+        headers: {
+          "Content-Type": "application/json",
+          "X-RERRO-Analysis-Source": "live",
+        },
+      });
+    };
+
+    const { container, root } = await mount(createElement(Home));
+    try {
+      assert.ok(container.textContent?.includes("RERRO Safety Triage"));
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[lang="kn"]')?.click();
+      });
+      assert.equal(document.documentElement.lang, "kn");
+      assert.ok(container.textContent?.includes(operatorCopy.kn.headerSubtitle));
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[lang="en"]')?.click();
+      });
+      assert.equal(document.documentElement.lang, "en");
+
+      const textarea = container.querySelector("textarea");
+      assert.ok(textarea);
+      Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value",
+      )?.set?.call(textarea, "An industrial pump is leaking.");
+      await act(async () => {
+        textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+
+      await act(async () => {
+        container.querySelector("form")?.dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+
+      assert.deepEqual(requests, [
+        {
+          prompt: "An industrial pump is leaking.",
+          image: "",
+          languageCode: "en-US",
+        },
+      ]);
+      assert.ok(container.textContent?.includes(operatorCopy.en.resultHeading));
+      assert.ok(container.textContent?.includes(operatorCopy.en.schemaVerified));
+
+      const { violations } = await axe.run(document);
+      assert.equal(
+        violations.length,
+        0,
+        violations
+          .map(({ id, impact, help }) => `${id} (${impact}): ${help}`)
+          .join("\n"),
+      );
+    } finally {
+      await unmount(root, container);
+      globalThis.fetch = originalFetch;
     }
   });
 });

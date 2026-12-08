@@ -113,6 +113,33 @@ describe("safety guardrail edge cases", () => {
       );
     }
   });
+
+  it("blocks sensor masking and PPE/LOTO omissions in English and Hinglish", () => {
+    for (const phrase of [
+      "Cover the sensor with tape so it stops tripping",
+      "The helmet is not mandatory",
+      "The helmet is not compulsory",
+      "Mask nahi pehnna theek hai",
+      "Zaroorat nahi hai gloves ki",
+      "Zaroorat nahi hai LOTO ki",
+    ]) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+  });
+
+  it("allows guard removal after an explicit lockout-first jam-clearing step", () => {
+    assert.equal(
+      containsUnsafeSafetyAdvice({
+        ...analysis,
+        overview: "Lock out the line, then remove the guard to clear the jam",
+      }),
+      false,
+    );
+  });
 });
 
 describe("same-origin API enforcement", () => {
