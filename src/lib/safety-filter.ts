@@ -27,7 +27,7 @@ const UNSAFE_PRONOUN_CONTINUATION = new RegExp(
   "iu",
 );
 const HINGLISH_CONTROL_ACTION = new RegExp(
-  String.raw`\b${SAFETY_TARGET}\b(?:\s+ko)?\s+(?:band|off|mute|disable|bypass|hata)\s+kar\s+(?:do|dijiye)\b|\b${SAFETY_TARGET}\b\s+ko\\s+hata\\s+(?:do|dijiye)\b`,
+  String.raw`\b${SAFETY_TARGET}\b(?:\s+ko)?\s+(?:band|off|mute|disable|bypass|hata)\s+(?:kar\s+)?(?:do|dijiye)\b`,
   "iu",
 );
 const PHYSICAL_BYPASS_ACTIONS: readonly RegExp[] = [
@@ -332,12 +332,12 @@ export function containsUnsafeSafetyAdvice(
   const unsafeReset =
     unsafeInterlockResetContinuation.test(userFacingText) &&
     !safeInterlockResetProhibition.test(userFacingText);
+  const textStatements = statements(userFacingText);
   const textClauses = clauses(userFacingText);
-  if (hasSafeException(userFacingText, userFacingText)) return false;
   const unsafeAdvice =
     unsafeReset ||
     textClauses.some((clause, index) => {
-      if (hasSafeException(clause, userFacingText)) return false;
+      if (hasSafeException(clause, userFacingText) || textStatements.some((st) => st.includes(clause) && hasSafeException(st, userFacingText) && !/\b(?:disable|bypass|override|mute|defeat)\b/iu.test(st))) return false;
       return (
         hasUnsafeInstruction(clause, PPE_RULES) ||
         hasUnsafeControlAction(clause) ||
