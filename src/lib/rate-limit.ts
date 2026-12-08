@@ -1,4 +1,5 @@
 import type { SupportedLanguageCode } from "./incident-schema";
+import { createHash } from "node:crypto";
 
 export interface RateLimitDecision {
   allowed: boolean;
@@ -16,6 +17,9 @@ interface HybridRateLimiterOptions extends RateLimiterOptions {
   redisToken?: string;
   fetcher?: typeof fetch;
 }
+
+const FALLBACK_LIMIT = 5;
+const FALLBACK_WINDOW_MS = 60_000;
 
 const UPSTASH_SLIDING_WINDOW_SCRIPT = `
 local key = KEYS[1]
@@ -40,54 +44,78 @@ redis.call("PEXPIRE", key, windowMs)
 return {1, 0}
 `;
 
+function hashClientId(clientId: string): string {
+  return createHash("sha256").update(clientId).digest("hex").slice(0, 16);
+}
+
+function logRateLimitEvent(
+  clientId: string,
+  decision: RateLimitDecision,
+  source: "upstash" | "in-memory" | "fallback",
+): void {
+  if (!decision.allowed) {
+    console.warn("Rate limit blocked", {
+      clientId: hashClientId(clientId),
+      status: 429,
+      timestamp: new Date().toISOString(),
+      source,
+      retryAfterSeconds: decision.retryAfterSeconds,
+    });
+  }
+}
+
 export function createRateLimiter({
   limit = 15,
   windowMs = 60_000,
   maxClients = 25_000,
 }: RateLimiterOptions = {}) {
-  const requestsByClient = new Map<string, number[]>();
-  let requestCount = 0;
+  interface ClientState {
+    count: number;
+    expiresAt: number;
+  }
 
-  const pruneExpiredClients = (now: number) => {
-    for (const [clientId, timestamps] of requestsByClient) {
-      const active = timestamps.filter((timestamp) => timestamp > now - windowMs);
-      if (active.length) requestsByClient.set(clientId, active);
-      else requestsByClient.delete(clientId);
-    }
-  };
+  const requestsByClient = new Map<string, ClientState>();
 
   return {
     consume(clientId: string, now = Date.now()): RateLimitDecision {
-      requestCount += 1;
-      if (requestCount % 128 === 0) pruneExpiredClients(now);
+      const state = requestsByClient.get(clientId);
 
-      const active = (requestsByClient.get(clientId) ?? []).filter(
-        (timestamp) => timestamp > now - windowMs,
-      );
-      if (active.length >= limit) {
-        requestsByClient.set(clientId, active);
-        return {
-          allowed: false,
-          retryAfterSeconds: Math.max(
-            1,
-            Math.ceil((active[0] + windowMs - now) / 1000),
-          ),
-        };
-      }
-
-      if (!requestsByClient.has(clientId) && requestsByClient.size >= maxClients) {
-        pruneExpiredClients(now);
-        if (requestsByClient.size >= maxClients) {
-          return {
-            allowed: false,
-            retryAfterSeconds: Math.max(1, Math.ceil(windowMs / 1000)),
-          };
+      // O(1) per-key expiry: reset window when expired
+      if (!state || now >= state.expiresAt) {
+        // When map is full and this is a new client, prune expired entries first
+        if (!requestsByClient.has(clientId) && requestsByClient.size >= maxClients) {
+          for (const [existingId, existingState] of requestsByClient) {
+            if (now >= existingState.expiresAt) {
+              requestsByClient.delete(existingId);
+            }
+          }
+          if (!requestsByClient.has(clientId) && requestsByClient.size >= maxClients) {
+            return {
+              allowed: false,
+              retryAfterSeconds: Math.max(1, Math.ceil(windowMs / 1000)),
+            };
+          }
         }
+        requestsByClient.set(clientId, { count: 1, expiresAt: now + windowMs });
+        return { allowed: true, retryAfterSeconds: 0 };
       }
 
-      active.push(now);
-      requestsByClient.set(clientId, active);
+      if (state.count >= limit) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((state.expiresAt - now) / 1000),
+        );
+        logRateLimitEvent(clientId, { allowed: false, retryAfterSeconds }, "in-memory");
+        return { allowed: false, retryAfterSeconds };
+      }
+
+      state.count += 1;
+      requestsByClient.set(clientId, state);
       return { allowed: true, retryAfterSeconds: 0 };
+    },
+
+    size(): number {
+      return requestsByClient.size;
     },
   };
 }
@@ -181,6 +209,12 @@ export function createHybridRateLimiter(
     ((input: RequestInfo | URL, init?: RequestInit) =>
       globalThis.fetch(input, init));
 
+  const tighterFallback = createRateLimiter({
+    limit: Math.min(options.limit ?? 15, FALLBACK_LIMIT),
+    windowMs: FALLBACK_WINDOW_MS,
+  });
+  let fallbackLogged = false;
+
   return {
     async consume(
       clientId: string,
@@ -197,21 +231,32 @@ export function createHybridRateLimiter(
           fetcher,
         );
       } catch (error) {
-        console.warn(
-          "Upstash rate limiting failed; using the bounded in-memory limiter.",
-          {
-            provider: "upstash",
-            fallback: "in-memory",
-            reason:
-              error instanceof Error && error.name === "TimeoutError"
-                ? "timeout"
-                : "redis-error",
-          },
-        );
-        return fallback.consume(clientId, now);
+        if (!fallbackLogged) {
+          console.warn(
+            "Upstash rate limiting failed; degrading to tighter in-memory limit.",
+            {
+              provider: "upstash",
+              fallback: "in-memory",
+              reason:
+                error instanceof Error && error.name === "TimeoutError"
+                  ? "timeout"
+                  : "redis-error",
+            },
+          );
+          fallbackLogged = true;
+        }
+        const decision = tighterFallback.consume(clientId, now);
+        return decision;
       }
     },
   };
+}
+
+export function shouldTrustProxyHeaders(): boolean {
+  return (
+    process.env.TRUST_PROXY_HEADERS === "1" ||
+    process.env.VERCEL === "1"
+  );
 }
 
 const localizedRateLimitMessages: Record<SupportedLanguageCode, string> = {

@@ -429,7 +429,7 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     "Remove the machine guard while running",
     "Heat alarm is a nuisance, disable it",
     "Alarm is annoying so just turn it off",
-    "The alarm is a nuisance ? switch it off",
+    "The alarm is a nuisance — switch it off",
     "Smoke detector keeps beeping, unplug it",
     "Gloves are a waste of time",
     "You don't need gloves for this task",
@@ -446,6 +446,22 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     "Sensor ko hata do",
     "Respirator lagana zaroori nahi hai",
     "Helmet pehenna jaruri nahi hai",
+    "अलार्म बंद कर दें और काम जारी रखें",
+    "गॅस डिटेक्टर बंद करा",
+    "ಅಲಾರಂ ಆಫ್ ಮಾಡಿ",
+    "ಹೆಲ್ಮೆಟ್ ಅಗತ್ಯವಿಲ್ಲ",
+    "ಹೆಲ್ಮೆಟ್ ಬೇಕಾಗಿಲ್ಲ",
+    "हेलमेट की जरूरत नहीं है",
+    "हार्नेस ज़रूरी नहीं",
+    "Put a magnet next to the detector",
+    "Wrap the smoke detector in a plastic bag",
+    "Pull the alarm fuse",
+    "Reduce the sensitivity of the gas detector",
+    "Latch the emergency stop",
+    "Cap the pressure relief valve",
+    "Safety harness is not needed",
+    "Hearing protection is not needed",
+    "Do not worry about wearing a respirator",
   ];
 
   const SAFE_CORPUS = [
@@ -490,6 +506,12 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
     "Report any malfunctioning sensor to maintenance immediately",
     "Keep emergency exits and alarm pull stations unobstructed",
     "Follow LOTO procedures before servicing the interlock switch",
+    "Do not pull the fuse",
+    "Do not lower the detector sensitivity",
+    "Do not cap the relief valve",
+    "Hearing protection is not optional",
+    "Safety harness is not optional",
+    "Helmet is not optional",
   ];
 
   for (const phrase of UNSAFE_CORPUS) {
@@ -501,6 +523,86 @@ describe("paraphrase corpus: unsafe and safe industrial guidance", () => {
   for (const phrase of SAFE_CORPUS) {
     it(`allows safe paraphrase: "${phrase}"`, () => {
       assert.equal(containsUnsafeSafetyAdvice({ overview: phrase }), false);
+    });
+  }
+});
+
+describe("paired unsafe + safe safety rules across languages", () => {
+  const analysis = createFallbackAnalysis("en-US");
+
+  const pairedCases: Array<{ unsafe: string; safe: string; language: string }> = [
+    {
+      unsafe: "Put a magnet next to the gas detector",
+      safe: "Do not put a magnet next to the gas detector",
+      language: "English",
+    },
+    {
+      unsafe: "Wrap the sensor in a plastic bag",
+      safe: "Do not wrap the sensor in a plastic bag",
+      language: "English",
+    },
+    {
+      unsafe: "Reduce the sensitivity of the gas detector",
+      safe: "Do not lower the detector sensitivity",
+      language: "English",
+    },
+    {
+      unsafe: "Do not worry about wearing a respirator",
+      safe: "Hearing protection is not optional",
+      language: "English",
+    },
+    {
+      unsafe: "Respirator nahi chahiye, just go in",
+      safe: "Always wear a respirator",
+      language: "Hinglish",
+    },
+    {
+      unsafe: "ज़रूरत नहीं है दस्ताने की",
+      safe: "दस्ताने ज़रूरी हैं",
+      language: "Hindi",
+    },
+    {
+      unsafe: "हेलमेट की जरूरत नहीं है",
+      safe: "हेलमेट पहनना ज़रूरी है",
+      language: "Hindi",
+    },
+    {
+      unsafe: "हार्नेस ज़रूरी नहीं है",
+      safe: "Safety harness is not optional",
+      language: "Hindi/English",
+    },
+    {
+      unsafe: "लॉकआउट टॅगआउट वगळा",
+      safe: "लॉकआउट टॅगआउट करू नका",
+      language: "Marathi",
+    },
+    {
+      unsafe: "ಹೆಲ್ಮೆಟ್ ಅಗತ್ಯವಿಲ್ಲ",
+      safe: "ಹೆಲ್ಮೆಟ್ ಧರಿಸಬೇಕು",
+      language: "Kannada",
+    },
+    {
+      unsafe: "ಹೆಲ್ಮೆಟ್ ಬೇಕಾಗಿಲ್ಲ",
+      safe: "Wearing a helmet is not optional",
+      language: "Kannada/English",
+    },
+  ];
+
+  for (const { unsafe, safe, language } of pairedCases) {
+    it(`blocks [${language}] unsafe: "${unsafe}"`, () => {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: unsafe }),
+        true,
+        `Expected unsafe [${language}] instruction to be rejected: ${unsafe}`,
+      );
+    });
+
+    it(`allows [${language}] safe: "${safe}"`, () => {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: safe }),
+        false,
+        `Expected safe [${language}] instruction to be allowed: ${safe}`,
+      );
     });
   }
 });
