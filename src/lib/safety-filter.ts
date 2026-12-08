@@ -261,7 +261,7 @@ function hasUnsafeControlAction(clause: string): boolean {
   return (
     UNSAFE_CONTROL_PROXIMITY.test(clause) ||
     UNSAFE_HAZARD_CONTROL_PROXIMITY.test(clause) ||
-    HINGLISH_CONTROL_ACTION.test(clause)
+    HINGLISH_CONTROL_ACTION.test(clause) || (SAFETY_TARGET_PATTERN.test(clause) && /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause))
   );
 }
 
