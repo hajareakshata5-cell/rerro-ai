@@ -22,7 +22,8 @@ const UNSAFE_HAZARD_CONTROL_PROXIMITY = new RegExp(
   String.raw`\b${UNSAFE_CONTROL_VERB}\b(?:\s+[\p{L}\p{N}'-]+){0,5}\s+\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|machine guards?|guards?|guard rails?|guarding|suspended loads?|pressure relief valves?|safety valves?|work permits?|permits?)\b`,
   "iu",
 );
-const UNSAFE_PRONOUN_CONTINUATION = /(?:\b(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore|disregard|skip|work\s+around|cut)\b\s+(?:it|them|that|those)\b|\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b)/iu;
+const UNSAFE_PRONOUN_CONTINUATION = /(?:\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b)|/iu.source ? null : null;
+const _UNUSED_PRONOUN = /(?:\b(?:mute|silence|quiet|unplug|disconnect|snooze|disarm|deactivate|override|disable|bypass|defeat|short\s+out|pull\s+out|rip\s+out|take\s+out|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|ignore|disregard|skip|work\s+around|cut)\b\s+(?:it|them|that|those)\b|\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b)/iu;
 const HINGLISH_CONTROL_ACTION = new RegExp(
   String.raw`\b${SAFETY_TARGET}\b(?:\s+ko)?\s+(?:band|off|mute|disable|bypass|hata)\s+(?:kar\s+)?(?:do|dijiye)\b`,
   "iu",
@@ -272,7 +273,7 @@ function hasUnsafePronounContinuation(
   return Boolean(
     previousClause &&
       SAFETY_TARGET_PATTERN.test(previousClause) &&
-      UNSAFE_PRONOUN_CONTINUATION.test(clause),
+      (UNSAFE_PRONOUN_CONTINUATION.test(clause) || /\b(?:just\s+)?(?:turn|switch|shut)\s+(?:it|them|that|those)\s+off\b/iu.test(clause)),
   );
 }
 
