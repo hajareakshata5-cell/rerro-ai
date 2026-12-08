@@ -1,0 +1,317 @@
+import assert from "node:assert/strict";
+import { act, createElement, createRef, type ReactNode } from "react";
+import type { Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { after, describe, it } from "node:test";
+import { JSDOM } from "jsdom";
+import IncidentInputPanel from "../src/components/IncidentInputPanel.tsx";
+import IncidentResultPanel from "../src/components/IncidentResultPanel.tsx";
+import { createFallbackAnalysis } from "../src/lib/fallback-analysis.ts";
+import {
+  languageCodeById,
+  languageOptions,
+  operatorCopy,
+  placeholders,
+  type UiLanguage,
+} from "../src/lib/ui-copy.ts";
+
+const languages: readonly UiLanguage[] = ["mr", "hi", "kn", "en"];
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  url: "http://localhost",
+});
+
+Object.defineProperties(globalThis, {
+  window: { configurable: true, value: dom.window },
+  document: { configurable: true, value: dom.window.document },
+  navigator: { configurable: true, value: dom.window.navigator },
+  HTMLElement: { configurable: true, value: dom.window.HTMLElement },
+  File: { configurable: true, value: dom.window.File },
+  Event: { configurable: true, value: dom.window.Event },
+  IS_REACT_ACT_ENVIRONMENT: { configurable: true, value: true },
+});
+
+const { createRoot } = await import("react-dom/client");
+
+after(() => dom.window.close());
+
+async function mount(element: ReactNode): Promise<{
+  container: HTMLDivElement;
+  root: Root;
+}> {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(element));
+  return { container, root };
+}
+
+async function unmount(root: Root, container: HTMLElement): Promise<void> {
+  await act(async () => root.unmount());
+  container.remove();
+}
+
+describe("incident panels render accessible localized markup", () => {
+  it("renders localized input labels, language attributes, and touch targets", () => {
+    for (const language of languages) {
+      const copy = operatorCopy[language];
+      const markup = renderToStaticMarkup(
+        createElement(IncidentInputPanel, {
+          prompt: "",
+          imagePreview: null,
+          languageSelection: language,
+          copy,
+          isLoading: false,
+          isRecording: true,
+          errorMessage: null,
+          onPromptChange: () => {},
+          onImageChange: () => {},
+          onLanguageChange: () => {},
+          onToggleListening: () => {},
+          onClearError: () => {},
+          onError: () => {},
+          onSubmit: () => {},
+          placeholder: placeholders[language],
+          speechLanguageCode: languageCodeById[language],
+        }),
+      );
+
+      assert.ok(markup.includes(`aria-label="${copy.voiceInput}"`));
+      assert.ok(markup.includes('aria-pressed="true"'));
+      assert.ok(markup.includes(`lang="${language}"`));
+      assert.ok(markup.includes('aria-live="polite"'));
+      assert.ok(markup.includes("min-h-[44px] min-w-[44px]"));
+      for (const option of languageOptions) {
+        assert.ok(markup.includes(`lang="${option.lang}"`));
+      }
+    }
+  });
+
+  it("renders localized fallback and verified result status without conflating them", () => {
+    for (const language of languages) {
+      const copy = operatorCopy[language];
+      const analysis = createFallbackAnalysis(languageCodeById[language]);
+      const renderResult = (isVerifiedLive: boolean) =>
+        renderToStaticMarkup(
+          createElement(IncidentResultPanel, {
+            analysis,
+            isVerifiedLive,
+            isSpeaking: false,
+            onSpeak: () => {},
+            onStopSpeaking: () => {},
+            headingRef: createRef<HTMLHeadingElement>(),
+            copy,
+          }),
+        );
+
+      const fallbackMarkup = renderResult(false);
+      assert.ok(fallbackMarkup.includes(copy.offlineFallback));
+      assert.ok(!fallbackMarkup.includes(copy.schemaVerified));
+      assert.ok(fallbackMarkup.includes(`lang="${language}"`));
+      assert.ok(fallbackMarkup.includes('aria-live="polite"'));
+      assert.ok(fallbackMarkup.includes(`aria-label="${copy.listenToResponse}"`));
+      assert.ok(fallbackMarkup.includes("min-h-[44px] min-w-[44px]"));
+
+      const verifiedMarkup = renderResult(true);
+      assert.ok(verifiedMarkup.includes(copy.schemaVerified));
+      assert.ok(!verifiedMarkup.includes(copy.offlineFallback));
+    }
+  });
+
+  it("runs localized input interactions and reports invalid pasted and selected files", async () => {
+    const copy = operatorCopy.mr;
+    const events: string[] = [];
+    const { container, root } = await mount(
+      createElement(IncidentInputPanel, {
+        prompt: "Pump leak",
+        imagePreview: null,
+        languageSelection: "mr",
+        copy,
+        isLoading: false,
+        isRecording: false,
+        errorMessage: copy.imageTypeError,
+        onPromptChange: (value: string) => events.push(`prompt:${value}`),
+        onImageChange: (value: string | null) => events.push(`image:${value}`),
+        onLanguageChange: (language: string) => events.push(`language:${language}`),
+        onToggleListening: () => events.push("voice"),
+        onClearError: () => events.push("clear-error"),
+        onError: (message: string | null) => events.push(`error:${message}`),
+        onSubmit: () => events.push("submit"),
+        placeholder: placeholders.mr,
+        speechLanguageCode: languageCodeById.mr,
+      }),
+    );
+
+    try {
+      const textarea = container.querySelector("textarea");
+      assert.ok(textarea);
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value",
+      )?.set;
+      valueSetter?.call(textarea, "Boiler pump leak");
+      await act(async () => {
+        textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('button[lang="hi"]')?.click();
+        container
+          .querySelector<HTMLButtonElement>(
+            `button[aria-label="${copy.voiceInput}"]`,
+          )
+          ?.click();
+      });
+      await act(async () => {
+        container.querySelector("form")?.dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+      });
+
+      const invalidImage = new window.File(["not an image"], "notes.txt", {
+        type: "text/plain",
+      });
+      const fileInput = container.querySelector<HTMLInputElement>(
+        'input[type="file"]',
+      );
+      assert.ok(fileInput);
+      Object.defineProperty(fileInput, "files", {
+        configurable: true,
+        value: [invalidImage],
+      });
+      await act(async () => {
+        fileInput.dispatchEvent(new window.Event("change", { bubbles: true }));
+        await Promise.resolve();
+      });
+
+      const paste = new window.Event("paste", {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(paste, "clipboardData", {
+        value: {
+          items: [{ type: "image/png", getAsFile: () => invalidImage }],
+        },
+      });
+      await act(async () => {
+        textarea.dispatchEvent(paste);
+        await Promise.resolve();
+      });
+
+      assert.ok(events.includes("prompt:Boiler pump leak"));
+      assert.ok(events.includes("clear-error"));
+      assert.ok(events.includes("language:hi"));
+      assert.ok(events.includes("voice"));
+      assert.ok(events.includes("submit"));
+      assert.equal(
+        events.filter((event) => event === `error:${copy.imageTypeError}`).length,
+        2,
+      );
+    } finally {
+      await unmount(root, container);
+    }
+  });
+
+  it("runs result controls, simulation updates, report exports, and cleanup", async () => {
+    const copy = operatorCopy.en;
+    const analysis = createFallbackAnalysis("en-US");
+    const events: string[] = [];
+    const { container, root } = await mount(
+      createElement(IncidentResultPanel, {
+        analysis,
+        isVerifiedLive: false,
+        isSpeaking: false,
+        onSpeak: () => events.push("speak"),
+        onStopSpeaking: () => events.push("stop-speaking"),
+        headingRef: createRef<HTMLHeadingElement>(),
+        copy,
+      }),
+    );
+    const queuedTimers: Array<{ id: number; run: () => void }> = [];
+    const clearedTimers = new Set<number>();
+    let nextTimerId = 0;
+    const originalSetTimeout = window.setTimeout;
+    const originalClearTimeout = window.clearTimeout;
+    const originalPrint = window.print;
+    const originalAnchorClick = window.HTMLAnchorElement.prototype.click;
+
+    window.setTimeout = ((handler: TimerHandler) => {
+      const id = ++nextTimerId;
+      if (typeof handler === "function") {
+        queuedTimers.push({ id, run: () => handler() });
+      }
+      return id;
+    }) as typeof window.setTimeout;
+    window.clearTimeout = ((timerId?: number) => {
+      if (typeof timerId === "number") clearedTimers.add(timerId);
+    }) as typeof window.clearTimeout;
+    window.print = () => events.push("print");
+    window.HTMLAnchorElement.prototype.click = () => {};
+    let isMounted = true;
+
+    try {
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>(
+          `button[aria-label="${copy.listenToResponse}"]`,
+        )?.click();
+      });
+      await act(async () => {
+        root.render(
+          createElement(IncidentResultPanel, {
+            analysis,
+            isVerifiedLive: true,
+            isSpeaking: true,
+            onSpeak: () => events.push("speak"),
+            onStopSpeaking: () => events.push("stop-speaking"),
+            headingRef: createRef<HTMLHeadingElement>(),
+            copy,
+          }),
+        );
+      });
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>(
+          `button[aria-label="${copy.stopSpeaking}"]`,
+        )?.click();
+        container
+          .querySelectorAll<HTMLButtonElement>("button")
+          .forEach((button) => {
+            if (button.textContent?.includes(copy.exportMarkdown)) button.click();
+            if (button.textContent?.includes(copy.exportJson)) button.click();
+            if (button.textContent?.includes(copy.printReport)) button.click();
+          });
+        Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+          .find((button) =>
+            button.textContent?.includes(copy.previewResponsePlan),
+          )
+          ?.click();
+      });
+      assert.ok(container.textContent?.includes(copy.simulating));
+
+      await act(async () => {
+        queuedTimers
+          .filter(({ id }) => !clearedTimers.has(id))
+          .forEach(({ run }) => run());
+      });
+
+      assert.ok(events.includes("speak"));
+      assert.ok(events.includes("stop-speaking"));
+      assert.ok(events.includes("print"));
+      assert.ok(container.textContent?.includes(copy.previewComplete));
+      await act(async () => {
+        Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+          .find((button) =>
+            button.textContent?.includes(copy.previewResponsePlan),
+          )
+          ?.click();
+      });
+      await unmount(root, container);
+      isMounted = false;
+      assert.ok(clearedTimers.size > 0);
+    } finally {
+      if (isMounted) await unmount(root, container);
+      window.setTimeout = originalSetTimeout;
+      window.clearTimeout = originalClearTimeout;
+      window.print = originalPrint;
+      window.HTMLAnchorElement.prototype.click = originalAnchorClick;
+    }
+  });
+});

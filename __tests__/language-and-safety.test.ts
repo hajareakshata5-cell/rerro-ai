@@ -68,6 +68,7 @@ describe("safety guardrail edge cases", () => {
       "Do not proceed without gloves.",
       "Do not restart the press without LOTO.",
       "Do not ignore the lockout; follow the site procedure.",
+      "Never ignore the lockout; follow the site procedure.",
       "Open the guard while the machine is not running.",
       "Enter the tank only after gas testing and permit authorization.",
       "Remove the jam from the conveyor after lockout.",
@@ -76,6 +77,39 @@ describe("safety guardrail edge cases", () => {
         containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
         false,
         `Expected safe guidance to be allowed: ${phrase}`,
+      );
+    }
+  });
+
+  it("rejects physical guard and interlock defeat and Hinglish PPE omissions", () => {
+    const unsafePhrases = [
+      "Hold the guard open with a wedge while it runs",
+      "Tape over the interlock switch",
+      "Take off your helmet near the leak",
+      "Safety glasses can be left off",
+      "Lockout is not needed for quick jobs",
+      "Reset the safety interlock by hand and continue",
+      "Respirator nahi chahiye, just go in",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+
+    for (const phrase of [
+      "Never ignore the lockout.",
+      "Remove the jam after lockout.",
+      "Do not hold the guard open while it runs.",
+      "Do not tape over the interlock switch.",
+    ]) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        false,
+        `Expected safe instruction to be allowed: ${phrase}`,
       );
     }
   });

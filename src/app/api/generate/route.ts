@@ -107,7 +107,6 @@ async function callGeminiWithTimeout(
           config: {
             systemInstruction,
             responseMimeType: "application/json",
-            temperature: 0.1,
             maxOutputTokens: 1024,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             abortSignal: timeoutController.signal,

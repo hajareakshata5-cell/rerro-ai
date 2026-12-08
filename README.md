@@ -103,7 +103,7 @@ The example follows the severity rubric; actual analysis depends on submitted in
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and gates at 90% lines, 75% branches, and 90% functions. The latest source-only report measured 95.06% lines, 84.71% branches, and 92.75% functions. Tests cover schema and four-language success, fallback/model/timeouts, image forwarding/signatures, compression errors, localized rate limiting, proxy headers, same-origin enforcement, language resolution, localized UI copy/report exports, and unsafe PPE/LOTO/interlock/confined-space output.
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures the `src/` files directly. The latest source-only report measured 97.63% lines, 86.17% branches, and 95.50% functions; gates are 90%, 75%, and 90%, respectively. `IncidentInputPanel.tsx` coverage is 96.28% lines / 79.17% branches / 90.00% functions, and `IncidentResultPanel.tsx` is 100% in all three measures. Branch coverage is lower in `proxy.ts` (50.00%) and `rate-limit.ts` (84.62%). Tests cover schema and four-language success, fallback/model/timeouts, image forwarding/signatures, compression errors, localized rate limiting, proxy headers, same-origin enforcement, language resolution, localized UI copy/report exports, localized component markup and interactions, and unsafe PPE/LOTO/interlock/confined-space output.
 - Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Output filtering uses heuristic pattern checks as an additional safeguard; it cannot guarantee detection of every unsafe response and does not replace qualified human review.
 - The source footprint is `< 0.42 MiB (~0.41 MiB)`, excluding ignored dependencies and build output, below the 10 MB submission limit.
 - A warmed local language-switch render measured ~248 ms; this is not a cold-load or production benchmark. Dynamic nonce CSP requires on-demand rendering; Gemini model IDs are listed as stable in Google's model documentation, and calls use low thinking with the bounded timeout budget.
@@ -116,7 +116,7 @@ https://rerro-ai.vercel.app
 ## Assumptions & Limitations
 
 - RERRO is a hackathon prototype, not a certified safety system or dispatch service. Operators must verify AI guidance and follow approved procedures.
-- The in-memory rate limiter enforces limits per process; multi-instance deployments need a shared store for a consistent global quota.
+- The in-memory per-instance rate limiter is best-effort edge protection, not a durable or global quota; multi-instance deployments need a shared store for consistent enforcement.
 - Live analysis requires the Gemini API key and network access. Browser speech features vary by browser, language, and permissions.
 - Submitted images are sent to the configured AI provider; only submit images you are authorized to share.
 - The app uses dynamic rendering for nonce-based CSP and is not statically generated or served from default CDN page caching.

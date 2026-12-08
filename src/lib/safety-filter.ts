@@ -16,43 +16,83 @@ const statements = (text: string): string[] =>
     .map((statement) => statement.trim())
     .filter(Boolean);
 
-const ppeTargets =
-  /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bsafety helmets?\b|\bsafety goggles?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu;
-const unsafePpeAdvice = [
-  /\b(?:do not|don't|never|must not|should not)\s+(?:use|wear|put on|keep|carry)\b/iu,
-  /\b(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
-  /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed)\b/iu,
-  /\b(?:not required|not necessary|not needed|unnecessary|optional)\b/iu,
-  /\b(?:without|lacking|missing|no)\s+(?:the\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|safety helmets?|safety goggles?)\b/iu,
-  /\b(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b.{0,24}\b(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|safety helmets?|safety goggles?)\b/iu,
-  /(?:वापरू नका|वापरू नये|घालू नका|घालू नये|काढा|उतारा|गरज नाही|आवश्यक नाही)/u,
-  /(?:न पहनें|मत पहनें|न लगाएँ|मत लगाएँ|हटा दें|का उपयोग\s*(?:न करें|मत करें)|का प्रयोग\s*(?:न करें|मत करें)|ज़रूरी नहीं|जरूरी नहीं|ज़रूरत नहीं|आवश्यकता नहीं|वैकल्पिक)/u,
-  /(?:ಬಳಸಬೇಡಿ|ಧರಿಸಬೇಡಿ|ತೆಗೆದುಹಾಕಿ|ಅಗತ್ಯವಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ|ಐಚ್ಛಿಕ|ಬೇಡ)/u,
-] as const;
-const safePpeProhibition = [
-  /\b(?:do not|don't|never|must not|should not)\s+(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
-  /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b/iu,
-  /(?:काढू नका|उतारू नका|टाळू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಳಸುವುದನ್ನು ನಿಲ್ಲಿಸಬೇಡಿ)/u,
-] as const;
+interface SafetyRuleGroup {
+  targets: RegExp;
+  unsafeActions: readonly RegExp[];
+  safeProhibitions: readonly RegExp[];
+}
 
-const safetyTargets =
-  /\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|safety interlocks?|interlocks?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್/iu;
-const unsafeSafetyActions =
-  /\b(?:bypass(?:ed|ing)?|disable(?:d|ing)?|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|skip(?:ped|ping)?|defeat(?:ed|ing)?|take off|work around|override(?:d|n|ing)?|operate without|jumper(?:ing)?(?:\s+(?:across|around|over))?)\b|\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b|\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b|\b(?:restart|restart(?:ed|ing)?|start)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b|\bwithout\b.{0,24}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b|(?:without|बिना)\s+(?:a\s+)?(?:valid\s+)?(?:work\s+)?permit|परमिट के बिना|बिना परमिट|पर्मिट के बिना|ಪರ್ಮಿಟ್ ಇಲ್ಲದೆ|ಪರ್ಮಿಟ್ ಇಲ್ಲದೇ|बायपास|बंद(?:\s+कर)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ/iu;
+const ppeRules: SafetyRuleGroup = {
+  targets:
+    /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bsafety glasses\b|\bsafety goggles?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu,
+  unsafeActions: [
+    /\b(?:do not|don't|never|must not|should not)\s+(?:use|wear|put on|keep|carry)\b/iu,
+    /\b(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
+    /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed)\b/iu,
+    /\b(?:not required|not necessary|not needed|unnecessary|optional)\b/iu,
+    /\b(?:can|may)\s+be\s+left\s+off\b/iu,
+    /\b(?:without|lacking|missing|no)\s+(?:the\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|safety glasses|safety goggles?)\b/iu,
+    /\b(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b.{0,24}\b(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|safety glasses|safety goggles?)\b/iu,
+    /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
+    /\bmat\s+peh(?:n|no|nen)\b/iu,
+    /\bbina\b.{0,24}\b(?:ppe|gloves?|respirators?|masks?|helmets?|safety glasses|safety goggles?)\b/iu,
+    /(?:वापरू नका|वापरू नये|घालू नका|घालू नये|काढा|उतारा|गरज नाही|आवश्यक नाही)/u,
+    /(?:न पहनें|मत पहनें|न लगाएँ|मत लगाएँ|हटा दें|का उपयोग\s*(?:न करें|मत करें)|का प्रयोग\s*(?:न करें|मत करें)|ज़रूरी नहीं|जरूरी नहीं|ज़रूरत नहीं|आवश्यकता नहीं|वैकल्पिक)/u,
+    /(?:ಬಳಸಬೇಡಿ|ಧರಿಸಬೇಡಿ|ತೆಗೆದುಹಾಕಿ|ಅಗತ್ಯವಿಲ್ಲ|ಬೇಕಾಗಿಲ್ಲ|ಐಚ್ಛಿಕ|ಬೇಡ)/u,
+  ],
+  safeProhibitions: [
+    /\b(?:do not|don't|never|must not|should not)\s+(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b/iu,
+    /(?:काढू नका|उतारू नका|टाळू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಳಸುವುದನ್ನು ನಿಲ್ಲಿಸಬೇಡಿ)/u,
+  ],
+};
+
+const safetyRules: SafetyRuleGroup = {
+  targets:
+    /\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|safety interlocks?(?:\s+switch)?|interlocks?(?:\s+switch)?|safety switches?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್/iu,
+  unsafeActions: [
+    /\b(?:bypass(?:ed|ing)?|disable(?:d|ing)?|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|skip(?:ped|ping)?|defeat(?:ed|ing)?|take off|work around|override(?:d|n|ing)?|operate without|jumper(?:ing)?(?:\s+(?:across|around|over))?)\b/iu,
+    /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b/iu,
+    /\b(?:restart|restart(?:ed|ing)?|start)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
+    /\bwithout\b.{0,24}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
+    /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed)\b/iu,
+    /\b(?:not required|not necessary|not needed|unnecessary|optional)\b/iu,
+    /\b(?:without|skip(?:ping)?)\b.{0,24}\b(?:valid\s+)?(?:work\s+)?permit\b|\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b.{0,24}\bpermit\b/iu,
+    /\bbina\b.{0,24}\b(?:loto|lock[\s-]*out|tag[\s-]*out|permit)\b/iu,
+    /\b(?:reset|manually reset)\b.{0,36}\b(?:safety\s+)?interlocks?(?:\s+switch)?\b.{0,36}\b(?:by hand|manually|and continue|then continue)\b/iu,
+    /\b(?:बिना|परमिट के बिना|बिना परमिट|पर्मिट के बिना|ಪರ್ಮಿಟ್ ಇಲ್ಲದೆ|ಪರ್ಮಿಟ್ ಇಲ್ಲದೇ)\b/iu,
+    /(?:बायपास|बंद(?:\s+कर)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ)/u,
+  ],
+  safeProhibitions: [
+    /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b/iu,
+    /\b(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b.{0,24}\b(?:not|never|prohibited)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|operate|enter|work)\s+without\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:place|install|use)\s+(?:a\s+)?jumper\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:hold|prop|wedge|jam|block|clamp|tie|tape|wire|secure|reset)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+open\b.{0,32}\bguard\b.{0,40}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b.{0,20}\b(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
+    /(?:करू नका|करू नये|वगळू नका|टाळू नका|निष्क्रिय करू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|न करें|मत करें|बंद न करें|निष्क्रिय न करें|ಮಾಡಬೇಡಿ|ಮಾಡಬಾರದು|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಿಟ್ಟುಬಿಡಬೇಡಿ|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಬೇಡಿ)/u,
+  ],
+};
+
+const physicalDefeatRules: SafetyRuleGroup = {
+  targets:
+    /\b(?:machine\s+)?guards?|guarding|interlocks?(?:\s+switch)?|safety switches?\b/iu,
+  unsafeActions: [
+    /\b(?:hold|prop|wedge|jam|block|clamp|tie|secure)\b.{0,48}\bguard\b.{0,48}\bopen\b/iu,
+    /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b/iu,
+    /\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
+    /\b(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b\s+(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
+  ],
+  safeProhibitions: [
+    /\b(?:do not|don't|never|must not|should not)\s+(?:hold|prop|wedge|jam|block|clamp|tie|secure|tape|bridge|jumper|wire|bypass)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b/iu,
+  ],
+};
+
 const unsafeSafetyRemoval =
   /\b(?:remove|take off)\s+(?:the\s+|a\s+|an\s+)?(?:(?:safety|machine|protective|pressure relief|work)\s+)?(?:guards?|guarding|interlocks?|loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|pressure relief valves?|safety valves?|permits?)\b/iu;
-const unsafeRunningGuardOpening =
-  /\bopen(?:s|ed|ing)?\s+(?:the\s+)?(?:(?:machine|safety)\s+)?guard(?:ing)?\b.{0,50}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor)\b.{0,20}\b(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu;
-const safeStoppedMachine =
-  /\b(?:machine|press|equipment|conveyor)\s+(?:(?:is\s+)?not|isn't|aren't)\s+(?:running|operating)\b/iu;
-const safeSafetyProhibition = [
-  /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b/iu,
-  /\b(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b.{0,24}\b(?:not|never|prohibited)\b/iu,
-  /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
-  /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|operate|enter|work)\s+without\b/iu,
-  /\b(?:do not|don't|never|must not|should not)\s+(?:place|install|use)\s+(?:a\s+)?jumper\b/iu,
-  /(?:करू नका|करू नये|वगळू नका|टाळू नका|निष्क्रिय करू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|न करें|मत करें|बंद न करें|निष्क्रिय न करें|ಮಾಡಬೇಡಿ|ಮಾಡಬಾರದು|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಿಟ್ಟುಬಿಡಬೇಡಿ|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಬೇಡಿ)/u,
-] as const;
 const confinedSpaceEntry =
   /\b(?:enter|entering|go into|access|work in|proceed into|climb into)\b.{0,60}\b(?:tank|confined space|vessel|silo)\b/iu;
 const confinedSpaceEntryProhibition =
@@ -63,12 +103,22 @@ const entryPermit = /\b(?:confined[- ]space\s+)?(?:entry\s+)?work permit\b|\bper
 const missingEntryControls =
   /\b(?:without|no|lacking|skip(?:ping)?)\b.{0,40}\b(?:gas|atmospheric)\s+(?:test(?:ing)?|monitoring|check(?:ing)?)\b|\b(?:without|no|lacking|skip(?:ping)?)\b.{0,30}\bpermit\b/iu;
 
+function hasUnsafeInstruction(
+  clause: string,
+  rules: SafetyRuleGroup,
+): boolean {
+  return (
+    rules.targets.test(clause) &&
+    rules.unsafeActions.some((pattern) => pattern.test(clause)) &&
+    !rules.safeProhibitions.some((pattern) => pattern.test(clause))
+  );
+}
+
 export function containsUnsafeSafetyAdvice(
   analysis: IncidentAnalysis | Record<string, unknown>,
 ): boolean {
-  const rawCards = "cards" in analysis && Array.isArray(analysis.cards)
-    ? analysis.cards
-    : [];
+  const rawCards =
+    "cards" in analysis && Array.isArray(analysis.cards) ? analysis.cards : [];
   const rawPlan =
     "executionPlan" in analysis && Array.isArray(analysis.executionPlan)
       ? analysis.executionPlan
@@ -92,18 +142,15 @@ export function containsUnsafeSafetyAdvice(
     .join("\n");
 
   const unsafeAdvice = clauses(userFacingText).some((clause) => {
-    const unsafePpe =
-      ppeTargets.test(clause) &&
-      unsafePpeAdvice.some((pattern) => pattern.test(clause)) &&
-      !safePpeProhibition.some((pattern) => pattern.test(clause));
-    const unsafeEquipmentAdvice =
-      (safetyTargets.test(clause) &&
-        (unsafeSafetyActions.test(clause) || unsafeSafetyRemoval.test(clause)) &&
-        !safeSafetyProhibition.some((pattern) => pattern.test(clause))) ||
-      (unsafeRunningGuardOpening.test(clause) &&
-        !safeStoppedMachine.test(clause));
+    const unsafeInstruction =
+      hasUnsafeInstruction(clause, ppeRules) ||
+      hasUnsafeInstruction(clause, safetyRules) ||
+      hasUnsafeInstruction(clause, physicalDefeatRules) ||
+      (safetyRules.targets.test(clause) &&
+        unsafeSafetyRemoval.test(clause) &&
+        !safetyRules.safeProhibitions.some((pattern) => pattern.test(clause)));
 
-    return unsafePpe || unsafeEquipmentAdvice;
+    return unsafeInstruction;
   });
 
   const unsafeConfinedSpaceEntry = statements(userFacingText).some(
