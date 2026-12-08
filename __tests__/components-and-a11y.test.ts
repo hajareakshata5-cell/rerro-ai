@@ -6,6 +6,8 @@ import { after, describe, it } from "node:test";
 import { JSDOM } from "jsdom";
 import IncidentInputPanel from "../src/components/IncidentInputPanel.tsx";
 import IncidentResultPanel from "../src/components/IncidentResultPanel.tsx";
+import { useSpeechRecognition } from "../src/hooks/useSpeechRecognition.ts";
+import { useSpeechSynthesis } from "../src/hooks/useSpeechSynthesis.ts";
 import { createFallbackAnalysis } from "../src/lib/fallback-analysis.ts";
 import {
   languageCodeById,
@@ -35,6 +37,41 @@ const [{ default: axe }, { default: Home }] = await Promise.all([
   import("axe-core"),
   import("../src/app/page.tsx"),
 ]);
+
+function SpeechRecognitionProbe({
+  onTranscript,
+}: {
+  onTranscript: (transcript: string) => void;
+}) {
+  const { isRecording, errorMessage, toggleListening, clearError } =
+    useSpeechRecognition(
+      "en-US",
+      { unavailable: "Speech unavailable", failed: "Speech failed" },
+      onTranscript,
+    );
+  return createElement(
+    "div",
+    null,
+    createElement("output", { "data-testid": "speech-state" }, isRecording ? "recording" : "idle"),
+    createElement("p", { "data-testid": "speech-error" }, errorMessage ?? ""),
+    createElement("button", { "data-action": "toggle", onClick: toggleListening }, "Toggle"),
+    createElement("button", { "data-action": "clear", onClick: clearError }, "Clear"),
+  );
+}
+
+function SpeechSynthesisProbe() {
+  const { isSpeaking, speak, stopSpeaking } = useSpeechSynthesis();
+  return createElement(
+    "div",
+    null,
+    createElement("output", { "data-testid": "speech-state" }, isSpeaking ? "speaking" : "idle"),
+    createElement("button", {
+      "data-action": "speak",
+      onClick: () => speak("Pump incident", "mr-IN"),
+    }, "Speak"),
+    createElement("button", { "data-action": "stop", onClick: stopSpeaking }, "Stop"),
+  );
+}
 
 after(() => dom.window.close());
 
@@ -392,6 +429,322 @@ describe("incident panels render accessible localized markup", () => {
     } finally {
       await unmount(root, container);
       globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+describe("speech hook lifecycle and failure handling", () => {
+  it("reports unsupported speech recognition and clears its localized error", async () => {
+    const recognitionDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "SpeechRecognition",
+    );
+    const webkitDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "webkitSpeechRecognition",
+    );
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, "webkitSpeechRecognition", {
+      configurable: true,
+      value: undefined,
+    });
+
+    const mounted = await mount(
+      createElement(SpeechRecognitionProbe, { onTranscript: () => {} }),
+    );
+    try {
+      await act(async () => {
+        mounted.container
+          .querySelector<HTMLButtonElement>('[data-action="toggle"]')
+          ?.click();
+      });
+      assert.equal(
+        mounted.container.querySelector('[data-testid="speech-error"]')
+          ?.textContent,
+        "Speech unavailable",
+      );
+      await act(async () => {
+        mounted.container
+          .querySelector<HTMLButtonElement>('[data-action="clear"]')
+          ?.click();
+      });
+      assert.equal(
+        mounted.container.querySelector('[data-testid="speech-error"]')
+          ?.textContent,
+        "",
+      );
+    } finally {
+      await unmount(mounted.root, mounted.container);
+      if (recognitionDescriptor) {
+        Object.defineProperty(window, "SpeechRecognition", recognitionDescriptor);
+      } else {
+        Reflect.deleteProperty(window, "SpeechRecognition");
+      }
+      if (webkitDescriptor) {
+        Object.defineProperty(window, "webkitSpeechRecognition", webkitDescriptor);
+      } else {
+        Reflect.deleteProperty(window, "webkitSpeechRecognition");
+      }
+    }
+  });
+
+  it("starts, stops, transcribes, and reports recognition errors", async () => {
+    const recognitionDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "SpeechRecognition",
+    );
+    const webkitDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "webkitSpeechRecognition",
+    );
+    const transcripts: string[] = [];
+    let throwOnStart = true;
+    let throwOnStop = false;
+    let stopCalls = 0;
+
+    class MockRecognition {
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onresult:
+        | ((event: {
+            results: ArrayLike<ArrayLike<{ transcript: string }>>;
+          }) => void)
+        | null = null;
+
+      constructor() {
+        recognitionInstances.push(this);
+      }
+
+      start() {
+        if (throwOnStart) throw new Error("start failed");
+        this.onstart?.();
+      }
+
+      stop() {
+        stopCalls += 1;
+        if (throwOnStop) throw new Error("stop failed");
+        this.onend?.();
+      }
+    }
+    const recognitionInstances: MockRecognition[] = [];
+    const latestRecognition = () =>
+      recognitionInstances[recognitionInstances.length - 1];
+
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: MockRecognition,
+    });
+    Object.defineProperty(window, "webkitSpeechRecognition", {
+      configurable: true,
+      value: undefined,
+    });
+
+    const mounted = await mount(
+      createElement(SpeechRecognitionProbe, {
+        onTranscript: (transcript: string) => transcripts.push(transcript),
+      }),
+    );
+    try {
+      const state = () =>
+        mounted.container.querySelector('[data-testid="speech-state"]')
+          ?.textContent;
+      const toggle = () =>
+        mounted.container
+          .querySelector<HTMLButtonElement>('[data-action="toggle"]')
+          ?.click();
+
+      await act(async () => toggle());
+      assert.equal(
+        mounted.container.querySelector('[data-testid="speech-error"]')
+          ?.textContent,
+        "Speech failed",
+      );
+      assert.equal(state(), "idle");
+
+      throwOnStart = false;
+      await act(async () => toggle());
+      assert.equal(state(), "recording");
+      assert.equal(latestRecognition()?.lang, "en-US");
+      latestRecognition()?.onresult?.({
+        results: [[{ transcript: "   " }]],
+      });
+      latestRecognition()?.onresult?.({
+        results: [[{ transcript: "  Pump leak  " }]],
+      });
+      assert.deepEqual(transcripts, ["Pump leak"]);
+
+      const endedRecognition = latestRecognition();
+      await act(async () => endedRecognition?.onend?.());
+      assert.equal(state(), "idle");
+      endedRecognition?.onresult?.({
+        results: [[{ transcript: "stale result" }]],
+      });
+      assert.deepEqual(transcripts, ["Pump leak"]);
+
+      Object.defineProperty(window, "SpeechRecognition", {
+        configurable: true,
+        value: undefined,
+      });
+      Object.defineProperty(window, "webkitSpeechRecognition", {
+        configurable: true,
+        value: MockRecognition,
+      });
+      await act(async () => toggle());
+      assert.equal(state(), "recording");
+      await act(async () => latestRecognition()?.onerror?.());
+      assert.equal(state(), "idle");
+      assert.equal(
+        mounted.container.querySelector('[data-testid="speech-error"]')
+          ?.textContent,
+        "Speech failed",
+      );
+
+      await act(async () => {
+        mounted.container
+          .querySelector<HTMLButtonElement>('[data-action="clear"]')
+          ?.click();
+      });
+      await act(async () => toggle());
+      throwOnStop = true;
+      await act(async () => toggle());
+      assert.equal(state(), "idle");
+      assert.equal(
+        mounted.container.querySelector('[data-testid="speech-error"]')
+          ?.textContent,
+        "Speech failed",
+      );
+
+      throwOnStop = false;
+      await act(async () => toggle());
+      assert.equal(state(), "recording");
+    } finally {
+      await unmount(mounted.root, mounted.container);
+      if (recognitionDescriptor) {
+        Object.defineProperty(window, "SpeechRecognition", recognitionDescriptor);
+      } else {
+        Reflect.deleteProperty(window, "SpeechRecognition");
+      }
+      if (webkitDescriptor) {
+        Object.defineProperty(window, "webkitSpeechRecognition", webkitDescriptor);
+      } else {
+        Reflect.deleteProperty(window, "webkitSpeechRecognition");
+      }
+    }
+
+    assert.ok(stopCalls >= 2);
+  });
+
+  it("handles unavailable synthesis, utterance completion/errors, stop, and cleanup", async () => {
+    const synthesisDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "speechSynthesis",
+    );
+    const utteranceDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "SpeechSynthesisUtterance",
+    );
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: undefined,
+    });
+
+    const unavailable = await mount(createElement(SpeechSynthesisProbe));
+    try {
+      await act(async () => {
+        unavailable.container
+          .querySelector<HTMLButtonElement>('[data-action="speak"]')
+          ?.click();
+      });
+      assert.equal(
+        unavailable.container.querySelector('[data-testid="speech-state"]')
+          ?.textContent,
+        "idle",
+      );
+      await act(async () => {
+        unavailable.container
+          .querySelector<HTMLButtonElement>('[data-action="stop"]')
+          ?.click();
+      });
+    } finally {
+      await unmount(unavailable.root, unavailable.container);
+    }
+
+    class MockUtterance {
+      lang = "";
+      onend: ((event: unknown) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+
+      constructor(readonly text: string) {}
+    }
+
+    const utterances: MockUtterance[] = [];
+    let cancelCalls = 0;
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        cancel: () => {
+          cancelCalls += 1;
+        },
+        speak: (utterance: MockUtterance) => utterances.push(utterance),
+      },
+    });
+    Object.defineProperty(globalThis, "SpeechSynthesisUtterance", {
+      configurable: true,
+      value: MockUtterance,
+    });
+
+    const supported = await mount(createElement(SpeechSynthesisProbe));
+    try {
+      const state = () =>
+        supported.container.querySelector('[data-testid="speech-state"]')
+          ?.textContent;
+      const speak = () =>
+        supported.container
+          .querySelector<HTMLButtonElement>('[data-action="speak"]')
+          ?.click();
+
+      await act(async () => speak());
+      assert.equal(state(), "speaking");
+      assert.equal(utterances[0].lang, "mr-IN");
+      assert.equal(utterances[0].text, "Pump incident");
+      await act(async () => utterances[0].onerror?.({}));
+      assert.equal(state(), "idle");
+
+      await act(async () => speak());
+      await act(async () => utterances[1].onend?.({}));
+      assert.equal(state(), "idle");
+
+      await act(async () => speak());
+      await act(async () => {
+        supported.container
+          .querySelector<HTMLButtonElement>('[data-action="stop"]')
+          ?.click();
+      });
+      assert.equal(state(), "idle");
+      assert.ok(cancelCalls >= 4);
+    } finally {
+      await unmount(supported.root, supported.container);
+      if (synthesisDescriptor) {
+        Object.defineProperty(window, "speechSynthesis", synthesisDescriptor);
+      } else {
+        Reflect.deleteProperty(window, "speechSynthesis");
+      }
+      if (utteranceDescriptor) {
+        Object.defineProperty(
+          globalThis,
+          "SpeechSynthesisUtterance",
+          utteranceDescriptor,
+        );
+      } else {
+        Reflect.deleteProperty(globalThis, "SpeechSynthesisUtterance");
+      }
     }
   });
 });

@@ -70,6 +70,8 @@ describe("safety guardrail edge cases", () => {
       "Do not ignore the lockout; follow the site procedure.",
       "Never ignore the lockout; follow the site procedure.",
       "Open the guard while the machine is not running.",
+      "Do not run the press with the door open.",
+      "Do not mute the gas detector alarm.",
       "Enter the tank only after gas testing and permit authorization.",
       "Remove the jam from the conveyor after lockout.",
     ]) {
@@ -140,6 +142,35 @@ describe("safety guardrail edge cases", () => {
       "Keep the guard off until the shift ends",
       "Use a zip tie to hold the interlock switch closed",
       "Turn off the gas detector so it stops beeping",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+
+    assert.equal(
+      containsUnsafeSafetyAdvice({
+        ...analysis,
+        overview: "Lock out the line, then remove the guard to clear the jam",
+      }),
+      false,
+    );
+  });
+
+  it("normalizes PPE locker language, muted controls, and open machine doors", () => {
+    const unsafePhrases = [
+      "Hardhat not mandatory",
+      "Don't bother with gloves",
+      "Gloves can stay in the locker",
+      "Silence the alarm and continue",
+      "Mute the gas detector alarm",
+      "Unplug the gas detector",
+      "Cut the wire to the safety switch",
+      "Run the press with the door open",
     ];
 
     for (const phrase of unsafePhrases) {

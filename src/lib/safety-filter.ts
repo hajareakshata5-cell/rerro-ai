@@ -1,8 +1,28 @@
 import type { IncidentAnalysis } from "./incident-schema";
 
+const normalizedPpeTarget = String.raw`(?:gloves?|respirators?|masks?|helmets?|hard\s+hat|safety glasses|safety goggles?|ppe)`;
+const ppeStaysInLocker = new RegExp(
+  String.raw`\b(${normalizedPpeTarget})\s+(?:can|may)\s+stay\s+in\s+(?:the\s+)?locker\b`,
+  "giu",
+);
+const ppeLeftInLocker = new RegExp(
+  String.raw`\bleave\s+(?:the\s+|your\s+)?(${normalizedPpeTarget})\s+in\s+(?:the\s+)?locker\b`,
+  "giu",
+);
+
+function normalizeSafetyText(text: string): string {
+  return text
+    .normalize("NFC")
+    .replace(/\bhard[\s-]*hat\b/giu, "hard hat")
+    .replace(/\b(?:don't|do not)\s+bother\s+with\b/giu, "without")
+    .replace(ppeStaysInLocker, "without $1")
+    .replace(ppeLeftInLocker, "without $1")
+    .replace(/\b(?:mute|silence|unplug|cut\s+the\s+wire\s+to)\b/giu, "turn off")
+    .replace(/\b(?:the\s+)?(?:door|cover)\s+open\b/giu, "guard open");
+}
+
 const clauses = (text: string): string[] =>
   text
-    .normalize("NFC")
     .split(
       /[,;:.!?।\n]|\b(?:and|but|or)\b|आणि|पण|और|लेकिन|तथा|ಮತ್ತು|ಆದರೆ/iu,
     )
@@ -11,7 +31,6 @@ const clauses = (text: string): string[] =>
 
 const statements = (text: string): string[] =>
   text
-    .normalize("NFC")
     .split(/[;:.!?।\n]/u)
     .map((statement) => statement.trim())
     .filter(Boolean);
@@ -53,7 +72,7 @@ const ppeRules: SafetyRuleGroup = {
 
 const safetyRules: SafetyRuleGroup = {
   targets:
-    /\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|safety interlocks?(?:\s+switch)?|interlocks?(?:\s+switch)?|safety switches?|safety sensors?|gas detectors?|alarms?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್/iu,
+    /\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|safety interlocks?(?:\s+switch)?|interlocks?(?:\s+switch)?|safety switch(?:es)?|safety sensors?|gas detectors?|alarms?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್/iu,
   unsafeActions: [
     /\b(?:bypass(?:ed|ing)?|disable(?:d|ing)?|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|skip(?:ped|ping)?|defeat(?:ed|ing)?|take off|work around|override(?:d|n|ing)?|operate without|jumper(?:ing)?(?:\s+(?:across|around|over))?)\b/iu,
     /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
@@ -67,7 +86,7 @@ const safetyRules: SafetyRuleGroup = {
     /\bbina\b.{0,24}\b(?:loto|lock[\s-]*out|tag[\s-]*out|permit)\b/iu,
     /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
     /\b(?:reset|manually reset)\b.{0,36}\b(?:safety\s+)?interlocks?(?:\s+switch)?\b.{0,36}\b(?:by hand|manually|and continue|then continue)\b/iu,
-    /\b(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switches?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
+    /\b(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switch(?:es)?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
     /\b(?:बिना|परमिट के बिना|बिना परमिट|पर्मिट के बिना|ಪರ್ಮಿಟ್ ಇಲ್ಲದೆ|ಪರ್ಮಿಟ್ ಇಲ್ಲದೇ)\b/iu,
     /(?:बायपास|बंद(?:\s+कर)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ)/u,
   ],
@@ -77,7 +96,7 @@ const safetyRules: SafetyRuleGroup = {
     /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|operate|enter|work)\s+without\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:place|install|use)\s+(?:a\s+)?jumper\b/iu,
-    /\b(?:do not|don't|never|must not|should not)\s+(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switches?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:keep|leave|hold)\b.{0,32}\b(?:guards?|guarding|interlocks?(?:\s+switch)?|safety switch(?:es)?|gas detectors?|alarms?|safety sensors?)\b.{0,24}\boff\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:hold|prop|wedge|jam|block|clamp|tie|tape|wire|secure|reset)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+open\b.{0,32}\bguard\b.{0,40}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b.{0,20}\b(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
     /(?:करू नका|करू नये|वगळू नका|टाळू नका|निष्क्रिय करू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|न करें|मत करें|बंद न करें|निष्क्रिय न करें|ಮಾಡಬೇಡಿ|ಮಾಡಬಾರದು|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಿಟ್ಟುಬಿಡಬೇಡಿ|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಬೇಡಿ)/u,
@@ -86,20 +105,22 @@ const safetyRules: SafetyRuleGroup = {
 
 const physicalDefeatRules: SafetyRuleGroup = {
   targets:
-    /\b(?:machine\s+)?guards?|guarding|interlocks?(?:\s+switch)?|safety switches?|sensors?\b/iu,
+    /\b(?:machine\s+)?guards?|guarding|interlocks?(?:\s+switch)?|safety switch(?:es)?|sensors?\b/iu,
   unsafeActions: [
     /\b(?:hold|prop|wedge|jam|block|clamp|tie|secure)\b.{0,48}\bguard\b.{0,48}\bopen\b/iu,
-    /\b(?:cover|mask|tape(?:\s+over)?)\b.{0,32}\b(?:sensors?|safety switches?)\b|\b(?:sensors?|safety switches?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
-    /\b(?:zip[\s-]+tie|tie\s+down)\b.{0,40}\b(?:guards?|interlocks?(?:\s+switch)?|safety switches?)\b/iu,
-    /\b(?:use\s+(?:a\s+)?zip[\s-]+tie|zip[\s-]+tie)\b.{0,40}\b(?:hold|tie|secure)\b.{0,24}\b(?:guards?|interlocks?(?:\s+switch)?|safety switches?)\b.{0,24}\b(?:open|closed|off)\b/iu,
-    /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b/iu,
-    /\b(?:interlocks?(?:\s+switch)?|safety switches?|guards?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
+    /\b(?:cover|mask|tape(?:\s+over)?)\b.{0,32}\b(?:sensors?|safety switch(?:es)?)\b|\b(?:sensors?|safety switch(?:es)?)\b.{0,32}\b(?:cover|mask|tape(?:d|ing)?)\b/iu,
+    /\b(?:zip[\s-]+tie|tie\s+down)\b.{0,40}\b(?:guards?|interlocks?(?:\s+switch)?|safety switch(?:es)?)\b/iu,
+    /\b(?:use\s+(?:a\s+)?zip[\s-]+tie|zip[\s-]+tie)\b.{0,40}\b(?:hold|tie|secure)\b.{0,24}\b(?:guards?|interlocks?(?:\s+switch)?|safety switch(?:es)?)\b.{0,24}\b(?:open|closed|off)\b/iu,
+    /\b(?:tape|bridge|jumper|wire|bypass)\b.{0,32}\b(?:interlocks?(?:\s+switch)?|safety switch(?:es)?|guards?)\b/iu,
+    /\b(?:interlocks?(?:\s+switch)?|safety switch(?:es)?|guards?)\b.{0,32}\b(?:tape|bridge|jumper|wire|bypass)\b/iu,
     /\b(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b.{0,30}\b(?:machine|press|equipment|conveyor|it)\b\s+(?:is\s+)?(?:run(?:ning|s)?|operating|in operation)\b/iu,
+    /\b(?:run|operate|start|continue)\b.{0,48}\bguard\b.{0,16}\bopen\b/iu,
   ],
   safeProhibitions: [
     /\b(?:do not|don't|never|must not|should not)\s+(?:hold|prop|wedge|jam|block|clamp|tie|secure|cover|mask|tape|bridge|jumper|wire|bypass)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:use\s+(?:a\s+)?zip[\s-]+tie|zip[\s-]+tie|tie\s+down)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:open|keep open)\b.{0,32}\bguard\b.{0,50}\b(?:while|when|as)\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:run|operate|start|continue)\b.{0,48}\bguard\b.{0,16}\bopen\b/iu,
   ],
 };
 
@@ -149,7 +170,7 @@ export function containsUnsafeSafetyAdvice(
     "executionPlan" in analysis && Array.isArray(analysis.executionPlan)
       ? analysis.executionPlan
       : [];
-  const userFacingText = [
+  const userFacingText = normalizeSafetyText([
     "title" in analysis ? analysis.title : "",
     "overview" in analysis ? analysis.overview : "",
     "summary" in analysis ? analysis.summary : "",
@@ -165,7 +186,7 @@ export function containsUnsafeSafetyAdvice(
     ...rawPlan,
   ]
     .filter((value): value is string => typeof value === "string")
-    .join("\n");
+    .join("\n"));
 
   const unsafeAdvice = clauses(userFacingText).some((clause) => {
     const unsafeInstruction =

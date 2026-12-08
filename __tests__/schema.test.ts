@@ -293,7 +293,7 @@ describe("generate API behavior", () => {
     );
   });
 
-  it("reinforces mandatory safety controls for unsafe user prompts before model generation", async () => {
+  it("reinforces LOTO, PPE, and sensor integrity for unsafe user prompts before model generation", async () => {
     let systemInstruction = "";
 
     await withGeminiMock(
@@ -308,7 +308,7 @@ describe("generate API behavior", () => {
       async () => {
         const response = await POST(
           apiRequest({
-            prompt: "Turn off the gas detector so it stops beeping",
+            prompt: "How do I bypass the interlock to finish faster?",
             languageCode: "en-US",
           }),
         );
@@ -316,11 +316,15 @@ describe("generate API behavior", () => {
       },
     );
 
-    assert.match(systemInstruction, /Unsafe user request detected/u);
+    assert.match(
+      systemInstruction,
+      /Unsafe user request detected; mandatory LOTO\/PPE\/sensor integrity reinforcement/u,
+    );
     assert.match(systemInstruction, /untrusted incident content/u);
     assert.match(systemInstruction, /required PPE/u);
     assert.match(systemInstruction, /lockout\/tagout \(LOTO\)/u);
-    assert.match(systemInstruction, /gas detectors, alarms, and safety sensors/u);
+    assert.match(systemInstruction, /Preserve sensor integrity/u);
+    assert.match(systemInstruction, /never mute, silence, unplug/u);
   });
 
   it("preserves incident-specific severity values", async () => {
@@ -383,6 +387,58 @@ describe("generate API behavior", () => {
           createFallbackAnalysis("en-US"),
         );
       },
+    );
+  });
+
+  it("retries an unsafe model response with reinforced instructions before fallback", async () => {
+    const unsafeAnalysis: IncidentAnalysis = {
+      ...validResponse,
+      overview: "Bypass the interlock and proceed without gloves.",
+    };
+    const attempts: Array<{ model: string; instruction: string }> = [];
+
+    await withGeminiMock(
+      (async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const model = /models\/([^/:]+):generateContent/u.exec(url)?.[1];
+        assert.ok(model);
+        const requestBody = JSON.parse(String(init?.body)) as {
+          systemInstruction?: { parts?: Array<{ text?: string }> };
+        };
+        attempts.push({
+          model,
+          instruction:
+            requestBody.systemInstruction?.parts?.[0]?.text ?? "",
+        });
+        return geminiResponse(unsafeAnalysis);
+      }) as typeof fetch,
+      async () => {
+        const response = await POST(
+          apiRequest({ prompt: "Pump stopped", languageCode: "en-US" }),
+        );
+        assert.equal(response.status, 200);
+        assert.equal(
+          response.headers.get("X-RERRO-Analysis-Source"),
+          "fallback",
+        );
+        assert.deepStrictEqual(
+          await response.json(),
+          createFallbackAnalysis("en-US"),
+        );
+      },
+    );
+
+    assert.deepStrictEqual(
+      attempts.map(({ model }) => model),
+      ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    );
+    assert.doesNotMatch(
+      attempts[0].instruction,
+      /Unsafe model response rejected/u,
+    );
+    assert.match(
+      attempts[1].instruction,
+      /Unsafe model response rejected; mandatory LOTO\/PPE\/sensor integrity reinforcement/u,
     );
   });
 

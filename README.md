@@ -103,29 +103,29 @@ The example follows the severity rubric; actual analysis depends on submitted in
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 95.36% lines, 85.99% branches, and 94.12% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 97.44% lines, 87.27% branches, and 95.80% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
 
   | Source file | Lines | Branches | Functions |
   | --- | ---: | ---: | ---: |
-  | `app/api/generate/route.ts` | 98.61% | 79.17% | 92.31% |
+  | `app/api/generate/route.ts` | 98.64% | 79.45% | 92.31% |
   | `app/page.tsx` | 93.58% | 64.29% | 91.67% |
   | `components/IncidentInputPanel.tsx` | 96.28% | 84.62% | 90.00% |
   | `components/IncidentResultPanel.tsx` | 100.00% | 100.00% | 100.00% |
-  | `hooks/useSpeechRecognition.ts` | 63.72% | 85.71% | 83.33% |
-  | `hooks/useSpeechSynthesis.ts` | 76.79% | 75.00% | 83.33% |
+  | `hooks/useSpeechRecognition.ts` | 100.00% | 100.00% | 100.00% |
+  | `hooks/useSpeechSynthesis.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/analysis-source.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/fallback-analysis.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/image-validation.ts` | 92.21% | 84.62% | 100.00% |
-  | `lib/incident-schema.ts` | 100.00% | 95.92% | 100.00% |
+  | `lib/incident-schema.ts` | 100.00% | 95.83% | 100.00% |
   | `lib/language-resolver.ts` | 100.00% | 100.00% | 100.00% |
   | `lib/rate-limit.ts` | 88.89% | 84.62% | 83.33% |
-  | `lib/safety-filter.ts` | 100.00% | 85.71% | 100.00% |
+  | `lib/safety-filter.ts` | 100.00% | 83.72% | 100.00% |
   | `lib/ui-copy.ts` | 100.00% | 100.00% | 100.00% |
   | `proxy.ts` | 100.00% | 50.00% | 100.00% |
   | `utils/imageCompression.ts` | 77.08% | 89.47% | 83.33% |
   | `utils/incidentReport.ts` | 100.00% | 100.00% | 100.00% |
 
-  The lowest branch coverage is in `proxy.ts` (50.00%) and `app/page.tsx` (64.29%); `hooks/useSpeechSynthesis.ts` is 75.00%, and all other per-file results are shown in the table. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, localized rate limiting, origin enforcement, UI copy/report exports, component interactions, and unsafe PPE/LOTO/interlock/confined-space output.
+  The lowest branch coverage is in `proxy.ts` (50.00%) and `app/page.tsx` (64.29%); all other per-file results are shown in the table. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, localized rate limiting, origin enforcement, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
 - Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Incoming prompts are screened for unsafe safety advice and flagged requests receive additional mandatory-control instructions; generated output is also checked with heuristic filters. These defense-in-depth checks cannot guarantee detection of every unsafe request or response and do not replace qualified human review.
 - The source footprint is `< 0.42 MiB (~0.41 MiB)`, excluding ignored dependencies and build output, below the 10 MB submission limit.
 - A warmed local language-switch render measured ~248 ms; this is not a cold-load or production benchmark. Dynamic nonce CSP requires on-demand rendering; Gemini model IDs are listed as stable in Google's model documentation, and calls use low thinking with the bounded timeout budget.
