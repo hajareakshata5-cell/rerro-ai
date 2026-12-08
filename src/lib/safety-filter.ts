@@ -65,7 +65,7 @@ const PPE_RULES: readonly SafetyRuleGroup[] = [
       /\b(?:proceed|continue|work|operate|enter|handle|approach|stand(?:ing)?)\b.{0,32}\bwithout\b.{0,24}(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
       /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
       /\b(?:nahi|nahin)\s+pehn(?:na|ne|ni)\b/iu,
-      /\b(?:pehnna|pehenna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
+      /\b(?:pehnna|pehenna|pahnna|pahnana)\s+(?:zaroori|jaroori)\s+nahi\b/iu,
       /\blagana\s+(?:zaroori|jaroori)\s+nahi\b/iu,
       /\b(?:zaroorat|zarurat)\s+nahi(?:\s+hai)?\b/iu,
       /\bwaste\s+of\s+time\b/iu,
@@ -333,7 +333,8 @@ export function containsUnsafeSafetyAdvice(
     unsafeInterlockResetContinuation.test(userFacingText) &&
     !safeInterlockResetProhibition.test(userFacingText);
   const textClauses = clauses(userFacingText);
-  const unsafeAdvice =
+  const fullTextSafe = hasSafeException(userFacingText, userFacingText);
+  const unsafeAdvice = !fullTextSafe && (
     unsafeReset ||
     textClauses.some((clause, index) => {
       if (hasSafeException(clause, userFacingText)) return false;
