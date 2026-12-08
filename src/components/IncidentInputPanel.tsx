@@ -170,22 +170,22 @@ export default function IncidentInputPanel({
         )}
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <input
-            id="incident-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            aria-label={copy.attachPhoto}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void setImageFromFile(file);
-              event.target.value = "";
-            }}
-          />
           <label
             htmlFor="incident-image"
             className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-4 py-2 font-semibold text-slate-100 hover:bg-slate-700 focus-within:ring-2 focus-within:ring-cyan-400 focus-within:ring-offset-2 focus-within:ring-offset-slate-950"
           >
+            <input
+              id="incident-image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              aria-label={copy.attachPhoto}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void setImageFromFile(file);
+                event.target.value = "";
+              }}
+            />
             <ImageIcon aria-hidden="true" size={18} />
             {copy.attachPhoto}
           </label>

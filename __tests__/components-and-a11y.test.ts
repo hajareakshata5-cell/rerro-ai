@@ -126,6 +126,10 @@ describe("incident panels render accessible localized markup", () => {
           "focus-within:ring-2 focus-within:ring-cyan-400 focus-within:ring-offset-2 focus-within:ring-offset-slate-950",
         ),
       );
+      assert.match(
+        markup,
+        /<label[^>]*for="incident-image"[^>]*>[\s\S]*?<input[^>]*type="file"[\s\S]*?<\/label>/,
+      );
       for (const option of languageOptions) {
         assert.ok(markup.includes(`lang="${option.lang}"`));
       }
