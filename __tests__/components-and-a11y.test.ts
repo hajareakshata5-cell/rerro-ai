@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { act, createElement, createRef, type ReactNode } from "react";
+import {
+  act,
+  createElement,
+  createRef,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { after, describe, it } from "node:test";
@@ -101,6 +108,66 @@ function restoreProperty(
 }
 
 describe("incident panels render accessible localized markup", () => {
+  it("clears an attached image from the remove-photo control", () => {
+    const removedImages: Array<string | null> = [];
+    const copy = operatorCopy.en;
+    const tree = IncidentInputPanel({
+      prompt: "",
+      imagePreview: "data:image/jpeg;base64,/9j/",
+      languageSelection: "en",
+      copy,
+      isLoading: false,
+      isRecording: false,
+      errorMessage: null,
+      onPromptChange: () => {},
+      onImageChange: (image) => removedImages.push(image),
+      onLanguageChange: () => {},
+      onToggleListening: () => {},
+      onClearError: () => {},
+      onError: () => {},
+      onSubmit: () => {},
+      placeholder: placeholders.en,
+      speechLanguageCode: languageCodeById.en,
+    });
+
+    let removeButton:
+      | ReactElement<{
+          "aria-label"?: string;
+          children?: ReactNode;
+          onClick?: unknown;
+        }>
+      | undefined;
+    const visit = (node: ReactNode): void => {
+      if (Array.isArray(node)) {
+        node.forEach(visit);
+        return;
+      }
+      if (!isValidElement<{
+        "aria-label"?: string;
+        children?: ReactNode;
+        onClick?: unknown;
+      }>(node)) {
+        return;
+      }
+      if (
+        node.type === "button" &&
+        node.props["aria-label"] === copy.removePhoto
+      ) {
+        removeButton = node;
+      }
+      visit(node.props.children);
+    };
+
+    visit(tree);
+    assert.ok(removeButton);
+    const onRemovePhoto = removeButton.props.onClick;
+    if (typeof onRemovePhoto !== "function") {
+      assert.fail("Remove-photo button must have a click handler");
+    }
+    Reflect.apply(onRemovePhoto, undefined, []);
+    assert.deepEqual(removedImages, [null]);
+  });
+
   it("renders localized input labels, language attributes, and touch targets", () => {
     for (const language of languages) {
       const copy = operatorCopy[language];

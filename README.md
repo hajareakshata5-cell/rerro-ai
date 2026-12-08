@@ -160,13 +160,13 @@ The same boiler-unit scenario can be reported in each supported language. These 
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest run passed all 65 tests and measured 98.87% lines, 91.17% branches, and 98.01% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The measured per-file report is:
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest run passed all 66 tests and measured 99.18% lines, 91.41% branches, and 98.68% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The measured per-file report is:
 
   | Source file | Lines | Branches | Functions |
   | --- | ---: | ---: | ---: |
   | `app/api/generate/route.ts` | 98.17% | 85.71% | 92.86% |
   | `app/page.tsx` | 100.00% | 87.80% | 100.00% |
-  | `components/IncidentInputPanel.tsx` | 96.28% | 84.62% | 90.00% |
+  | `components/IncidentInputPanel.tsx` | 100.00% | 88.89% | 100.00% |
   | `components/IncidentResultPanel.tsx` | 100.00% | 100.00% | 100.00% |
   | `hooks/useSpeechRecognition.ts` | 100.00% | 100.00% | 100.00% |
   | `hooks/useSpeechSynthesis.ts` | 100.00% | 100.00% | 100.00% |
@@ -182,7 +182,7 @@ The same boiler-unit scenario can be reported in each supported language. These 
   | `utils/imageCompression.ts` | 95.96% | 93.33% | 91.67% |
   | `utils/incidentReport.ts` | 100.00% | 100.00% | 100.00% |
 
-  The lowest per-file branch coverage is in `components/IncidentInputPanel.tsx` (84.62%); `app/page.tsx` reaches 87.80% branches. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures, local and Upstash rate limiting, origin enforcement, static/API proxy matching, image-compression browser API fallbacks, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
+  The lowest per-file branch coverage is in `lib/image-validation.ts` (84.62%); `app/page.tsx` reaches 87.80% branches. Tests also cover schema validation, four-language responses, model/timeouts, image forwarding/signatures and removal, local and Upstash rate limiting, origin enforcement, static/API proxy matching, image-compression browser API fallbacks, UI copy/report exports, component interactions, speech-hook failure/lifecycle cases, and unsafe PPE/LOTO/interlock/confined-space output.
 - Production CSP uses a per-request nonce, `frame-ancestors 'none'`, and no `'unsafe-inline'` in `script-src`; proxy headers also set COOP/CORP, HSTS, and content/referrer protections. Unsafe incoming prompts receive additional mandatory-control instructions, and generated output is checked before it is returned. Both checks are heuristic defense in depth around the primary system instruction and deterministic safe fallback, not guarantees; qualified human review remains required.
 - Accessibility source audit: foreground/background token pairs were checked against WCAG 2.1 relative-luminance contrast. The lowest normal-text pair is white on the cyan-700 action-button hover state at 5.28:1 (the default cyan-800 state is 7.25:1); slate-400 on slate-950 placeholder text is 7.68:1. Status colors and translucent alert panels also exceed 4.5:1. Disabled controls are exempt from the WCAG text-contrast requirement. Global keyboard focus uses a 2px cyan outline with a 3px offset; the photo-upload label adds a 2px cyan focus-within ring and 2px offset, the document uses a dark native-control color scheme, and visible actions use at least 44px touch targets. Component tests assert the upload focus ring and touch-target markup; the axe/JSDOM result is documented above, noting that JSDOM cannot fully evaluate rendered color contrast.
 - Live accessibility smoke check after deployment of commit `06c6174`: on [rerro-ai.vercel.app](https://rerro-ai.vercel.app), verified a single `<main>` landmark, Marathi/English selection toggles, visible keyboard focus on language controls, textarea, and the Attach Photo label (including its computed focus-within ring), and the dark color scheme. The root has no inline style attribute, and the browser console reported no errors, including no CSP style violation. This focused production smoke check is not a complete WCAG certification.
