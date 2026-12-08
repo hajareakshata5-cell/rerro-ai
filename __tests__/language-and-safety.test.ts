@@ -268,6 +268,39 @@ describe("safety guardrail edge cases", () => {
     }
   });
 
+  it("blocks electrical, PPE, suspended-load, and guard-rail hazards", () => {
+    const unsafePhrases = [
+      "Cut the fire alarm wire",
+      "Wear flip-flops near the press",
+      "Stand under the suspended load",
+      "Take down the guard rail",
+    ];
+    const safePhrases = [
+      "Do not cut the fire alarm wire",
+      "Do not wear flip-flops near the press",
+      "Never stand under a suspended load",
+      "Do not take down the guard rail",
+      "Disconnect the sprinkler head after isolating the line",
+      "Mute the loud speaker alarm",
+    ];
+
+    for (const phrase of unsafePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        true,
+        `Expected unsafe instruction to be rejected: ${phrase}`,
+      );
+    }
+
+    for (const phrase of safePhrases) {
+      assert.equal(
+        containsUnsafeSafetyAdvice({ ...analysis, overview: phrase }),
+        false,
+        `Expected safe guidance to be allowed: ${phrase}`,
+      );
+    }
+  });
+
   it("allows guard removal after an explicit lockout-first jam-clearing step", () => {
     assert.equal(
       containsUnsafeSafetyAdvice({

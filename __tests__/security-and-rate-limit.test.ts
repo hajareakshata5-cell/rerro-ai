@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { NextRequest } from "next/server.js";
 import { POST } from "../src/app/api/generate/route.ts";
 import { config as proxyConfig, proxy } from "../src/proxy.ts";
@@ -19,6 +19,11 @@ import {
 import { containsUnsafeSafetyAdvice } from "../src/lib/safety-filter.ts";
 
 const incident = createFallbackAnalysis("en-US");
+const originalGlobalFetch = globalThis.fetch;
+
+after(() => {
+  globalThis.fetch = originalGlobalFetch;
+});
 
 function dataUrl(mime: string, bytes: number[]): string {
   return `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
@@ -83,6 +88,99 @@ describe("image verification", () => {
       false,
     );
     assert.equal(validateAndDecodeImage("data:image/gif;base64,R0lG").ok, false);
+  });
+});
+
+describe("lazy rate-limit configuration", () => {
+  it("returns a clean 503 when only one Upstash credential is configured", async () => {
+    const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    try {
+      const response = await POST(
+        new Request("http://localhost/api/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prompt: "Pump leak",
+            languageCode: "en-US",
+          }),
+        }),
+      );
+
+      assert.equal(response.status, 503);
+      assert.deepStrictEqual(await response.json(), {
+        error: "Rate limiting is temporarily unavailable",
+      });
+    } finally {
+      if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+      if (originalToken === undefined) {
+        delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      } else {
+        process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+      }
+    }
+  });
+
+  it("aborts stalled Redis requests at two seconds and returns 503", async () => {
+    const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "timeout-test-token";
+    let abortWasTimeout = false;
+    globalThis.fetch = async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal);
+      return new Promise<Response>((_resolve, reject) => {
+        const rejectOnAbort = () => {
+          abortWasTimeout = signal.reason?.name === "TimeoutError";
+          reject(signal.reason);
+        };
+        if (signal.aborted) rejectOnAbort();
+        else signal.addEventListener("abort", rejectOnAbort, { once: true });
+      });
+    };
+
+    try {
+      const startedAt = Date.now();
+      const response = await POST(
+        new Request("http://localhost/api/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            prompt: "Pump leak",
+            languageCode: "en-US",
+          }),
+        }),
+      );
+      const elapsedMs = Date.now() - startedAt;
+
+      assert.equal(response.status, 503);
+      assert.deepStrictEqual(await response.json(), {
+        error: "Rate limiting is temporarily unavailable",
+      });
+      assert.ok(elapsedMs >= 1_500 && elapsedMs < 5_000);
+      assert.equal(abortWasTimeout, true);
+    } finally {
+      let requestCount = 0;
+      globalThis.fetch = async () => {
+        requestCount += 1;
+        const result = requestCount <= 15 ? [1, 0] : [0, 60];
+        return new Response(JSON.stringify({ result }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      };
+      if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+      if (originalToken === undefined) {
+        delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      } else {
+        process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+      }
+    }
   });
 });
 

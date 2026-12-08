@@ -24,7 +24,7 @@ export default async function RootLayout({
   const nonce = (await headers()).get("x-nonce");
 
   return (
-    <html lang="en" style={{ colorScheme: "dark" }}>
+    <html lang="en">
       <body className="antialiased" nonce={nonce ?? undefined}>
         {children}
       </body>

@@ -10,6 +10,7 @@ import { validateAndDecodeImage } from "../../../lib/image-validation.ts";
 import {
   createHybridRateLimiter,
   getRateLimitMessage,
+  type RateLimitDecision,
 } from "../../../lib/rate-limit.ts";
 import { containsUnsafeSafetyAdvice } from "../../../lib/safety-filter.ts";
 
@@ -21,13 +22,20 @@ const MODEL_CANDIDATES = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
 ] as const;
-const rateLimiter = createHybridRateLimiter({ limit: 15, windowMs: 60_000 });
+let rateLimiter: ReturnType<typeof createHybridRateLimiter> | undefined;
 const RESPONSE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
 };
 const aiClientsByApiKey = new Map<string, GoogleGenAI>();
+
+function getRateLimiter(): ReturnType<typeof createHybridRateLimiter> {
+  if (!rateLimiter) {
+    rateLimiter = createHybridRateLimiter({ limit: 15, windowMs: 60_000 });
+  }
+  return rateLimiter;
+}
 
 function getGeminiClient(apiKey: string): GoogleGenAI {
   const cachedClient = aiClientsByApiKey.get(apiKey);
@@ -223,9 +231,9 @@ export async function POST(request: Request) {
     return requestError("Invalid incident input", 400);
   }
 
-  let rateLimit: Awaited<ReturnType<typeof rateLimiter.consume>>;
+  let rateLimit: RateLimitDecision;
   try {
-    rateLimit = await rateLimiter.consume(getClientIdentifier(request));
+    rateLimit = await getRateLimiter().consume(getClientIdentifier(request));
   } catch (error) {
     console.error("Configured distributed rate limiter failed.", error);
     return requestError("Rate limiting is temporarily unavailable", 503);

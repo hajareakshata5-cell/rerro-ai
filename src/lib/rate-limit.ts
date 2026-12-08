@@ -109,6 +109,7 @@ async function consumeUpstashRateLimit(
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(2_000),
     body: JSON.stringify([
       "EVAL",
       UPSTASH_SLIDING_WINDOW_SCRIPT,

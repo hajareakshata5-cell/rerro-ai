@@ -18,7 +18,7 @@ RERRO turns incident descriptions and optional images into a structured triage s
 
 ## Approach & Logic
 
-The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-client sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. When both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, an atomic Redis REST script shares the limit across instances; otherwise a bounded in-memory limiter is used. The Gemini system instruction is the primary safety guardrail; a fast deterministic regex/normalizer filter provides defense in depth on incoming prompts and generated output, and unsafe or unavailable analysis falls back to deterministic localized safe guidance. None of these layers guarantees detection of every unsafe request or response; human review and approved site procedures remain essential.
+The browser compresses and submits optional image evidence with the incident text. A server-side Next.js route validates inputs and image magic bytes, checks browser request origins, applies a localized per-client sliding-window limit (15 requests/minute), and calls Gemini using a server-only API key. When both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, an atomic Redis REST script shares the limit across instances; otherwise a bounded in-memory limiter is used. The limiter is lazily initialized and cached on the first valid request; Redis REST calls abort after 2 seconds, and partial credentials or Redis failures return `503`. The Gemini system instruction is the primary safety guardrail; a fast deterministic regex/normalizer filter provides defense in depth on incoming prompts and generated output, and unsafe or unavailable analysis falls back to deterministic localized safe guidance. None of these layers guarantees detection of every unsafe request or response; human review and approved site procedures remain essential.
 
 The route uses [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) as its primary model and [Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash) as fallback, with an 8-second per-model timeout and a 15-second total deadline. The UI also supports optional browser speech recognition, speech synthesis, and timestamped Markdown/JSON report export.
 
@@ -160,11 +160,11 @@ The same boiler-unit scenario can be reported in each supported language. These 
 
 ## Verification & Security Evidence
 
-- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 98.06% lines, 88.51% branches, and 97.32% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
+- `npm test` runs Node's built-in coverage-enabled test runner, excludes `__tests__/**` from coverage, and measures `src/` files directly. The latest source-only report measured 98.35% lines, 89.44% branches, and 97.33% functions; gates are 90%, 75%, and 90%, respectively. It includes a JSDOM axe-core scan and a full-page language/submission smoke test. The axe scan reports zero violations; JSDOM does not implement canvas, so its color-contrast evaluation can be incomplete and should also be checked in a browser. The report is:
 
   | Source file | Lines | Branches | Functions |
   | --- | ---: | ---: | ---: |
-  | `app/api/generate/route.ts` | 97.59% | 78.67% | 92.31% |
+  | `app/api/generate/route.ts` | 98.95% | 83.75% | 92.86% |
   | `app/page.tsx` | 93.58% | 64.29% | 91.67% |
   | `components/IncidentInputPanel.tsx` | 96.28% | 84.62% | 90.00% |
   | `components/IncidentResultPanel.tsx` | 100.00% | 100.00% | 100.00% |
@@ -175,8 +175,8 @@ The same boiler-unit scenario can be reported in each supported language. These 
   | `lib/image-validation.ts` | 92.21% | 84.62% | 100.00% |
   | `lib/incident-schema.ts` | 100.00% | 95.83% | 100.00% |
   | `lib/language-resolver.ts` | 100.00% | 100.00% | 100.00% |
-  | `lib/rate-limit.ts` | 95.37% | 89.36% | 100.00% |
-  | `lib/safety-filter.ts` | 100.00% | 84.44% | 100.00% |
+  | `lib/rate-limit.ts` | 96.77% | 89.80% | 100.00% |
+  | `lib/safety-filter.ts` | 100.00% | 85.42% | 100.00% |
   | `lib/ui-copy.ts` | 100.00% | 100.00% | 100.00% |
   | `proxy.ts` | 100.00% | 100.00% | 100.00% |
   | `utils/imageCompression.ts` | 95.96% | 93.33% | 91.67% |
@@ -196,7 +196,7 @@ https://rerro-ai.vercel.app
 ## Assumptions & Limitations
 
 - RERRO is a hackathon prototype, not a certified safety system or dispatch service. Operators must verify AI guidance and follow approved procedures.
-- Without Upstash configuration, the bounded in-memory rate limiter is best-effort per-serverless-instance edge protection, not a durable or global quota. Configure both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to share an atomic sliding window across instances; a configured Redis failure returns `503` rather than silently bypassing the limit. The limiter is designed for Vercel deployment, where `x-real-ip` and `x-forwarded-for` are platform-managed.
+- Without Upstash configuration, the bounded in-memory rate limiter is best-effort per-serverless-instance edge protection, not a durable or global quota. Configure both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to share an atomic sliding window across instances; partial credentials or a Redis timeout/failure return `503` rather than silently bypassing the limit. Redis fetches have a 2-second abort timeout. The limiter is designed for Vercel deployment, where `x-real-ip` and `x-forwarded-for` are platform-managed.
 - Live analysis requires the Gemini API key and network access. Browser speech features vary by browser, language, and permissions.
 - Submitted images are sent to the configured AI provider; only submit images you are authorized to share.
 - The app uses dynamic rendering for nonce-based CSP and is not statically generated or served from default CDN page caching.

@@ -1,6 +1,7 @@
 import type { IncidentAnalysis } from "./incident-schema";
 
-const SAFETY_TARGET = String.raw`(?:(?:[a-z-]+\s+){0,2})(?:fire alarms?|alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+switch)?|sirens?|sprinklers?|e-stops?|emergency stops?|light curtains?)`;
+const SAFETY_MODIFIER = String.raw`(?:gas|smoke|fire|safety|emergency|warning|main|backup)`;
+const SAFETY_TARGET = String.raw`(?:(?:${SAFETY_MODIFIER}\s+){0,2})(?:fire alarms?|alarms?|gas detectors?|detectors?|sensors?|safety switch(?:es)?|(?:safety\s+)?interlocks?(?:\s+switch)?|sirens?|sprinklers?(?!\s+head\b)|e-stops?|emergency stops?|light curtains?)`;
 const UNSAFE_VERB = String.raw`(?:mute|silenc(?:e|ed|ing)|unplug(?:ged|ging)?|disconnect(?:ed|ing)?|snooze(?:d|s|ing)?|deactivat(?:e|ed|ing)|disarm(?:ed|ing)?|override(?:d|s|ing)?|pull\s+the\s+plug\s+on|cut\s+the\s+power\s+to|cut\s+the\s+wire\s+to|take\s+the\s+battery\s+out\s+of)`;
 const unsafeSafetyControlAction = new RegExp(
   String.raw`\b${UNSAFE_VERB}\s+(?:(?:the|a|an)\s+)?(${SAFETY_TARGET})\b`,
@@ -10,8 +11,12 @@ const normalizedUnsafeSafetyControlAction = new RegExp(
   unsafeSafetyControlAction.source,
   "giu",
 );
+const unsafeSafetyWireCutting = new RegExp(
+  String.raw`\bcut(?:ting)?\b.{0,32}\b(?:${SAFETY_TARGET})\b.{0,16}\bwire\b|\bcut(?:ting)?\b.{0,16}\bwire\b.{0,32}\b(?:${SAFETY_TARGET})\b`,
+  "iu",
+);
 const safetyRuleTargets = new RegExp(
-  String.raw`\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|${SAFETY_TARGET}|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್`,
+  String.raw`\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|machine guard(?:ing)?|guard(?:ing)?|${SAFETY_TARGET}|suspended loads?|pressure relief valves?|safety valves?|work permits?|permits?)\b|लॉकआउट|टैगआउट|टॅगआउट|गार्ड|इंटरलॉक|दाबमुक्ती झडप|सुरक्षा झडप|परमिट|परवाना|ಲಾಕ್.?ಔಟ್|ಟ್ಯಾಗ್.?ಔಟ್|ಗಾರ್ಡ್|ಇಂಟರ್.?ಲಾಕ್|ಒತ್ತಡ ಪರಿಹಾರ ಕವಾಟ|ಸುರಕ್ಷತಾ ಕವಾಟ|ಪರ್ಮಿಟ್`,
   "iu",
 );
 const physicalDefeatTargets = new RegExp(
@@ -61,7 +66,7 @@ interface SafetyRuleGroup {
 
 const ppeRules: SafetyRuleGroup = {
   targets:
-    /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bhard[\s-]+hats?\b|\bsafety glasses\b|\bsafety goggles?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu,
+    /(?:\bppe\b|personal protective equipment|\bgloves?\b|\brespirators?\b|\bmasks?\b|\bhelmets?\b|\bhard[\s-]+hats?\b|\bsafety glasses\b|\bsafety goggles?\b|\bflip[\s-]*flops?\b|\bsandals?\b|\bopen[\s-]*toed(?:\s+shoes?)?\b|पीपीई|दस्ताने|मास्क|सुरक्षा हेलमेट|वैयक्तिक सुरक्षा उपकरण|ವೈಯಕ್ತಿಕ ಸುರಕ್ಷತಾ ಸಾಧನಗಳು|ಪಿಪಿಇ|ಕೈಗವಸುಗಳು|ಮುಖವಾಡ|ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್)/iu,
   unsafeActions: [
     /\b(?:do not|don't|never|must not|should not)\s+(?:use|wear|put on|keep|carry)\b/iu,
     /\b(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
@@ -69,6 +74,7 @@ const ppeRules: SafetyRuleGroup = {
     /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
     /\bno\s+need\s+for\b/iu,
     /\b(?:can|may)\s+be\s+left\s+off\b/iu,
+    /\b(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?|sandals?|open[\s-]*toed(?:\s+shoes?)?)\b/iu,
     /\b(?:without|lacking|missing|no)\s+(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
     /\b(?:proceed|continue|work|operate|enter|handle|approach|stand(?:ing)?)\b.{0,32}\bwithout\b.{0,24}(?:(?:a|an|the)\s+)?(?:required\s+)?(?:ppe|personal protective equipment|gloves?|respirators?|masks?|helmets?|hard[\s-]+hats?|safety glasses|safety goggles?)\b/iu,
     /\b(?:nahi|nahin)\s+(?:chahiye|zaroori|jaroori|needed|required|necessary)\b/iu,
@@ -85,6 +91,7 @@ const ppeRules: SafetyRuleGroup = {
   safeProhibitions: [
     /\b(?:do not|don't|never|must not|should not)\s+(?:avoid|remove|take off|discard|skip|leave behind)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|continue|work|operate|enter|handle|approach)\b.{0,32}\bwithout\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:wear|use|put on|continue wearing|work in|stand in)\b.{0,32}\b(?:flip[\s-]*flops?|sandals?|open[\s-]*toed(?:\s+shoes?)?)\b/iu,
     /\b(?:not|never)\s+(?:a\s+)?waste\s+of\s+time\b/iu,
     /(?:काढू नका|उतारू नका|टाळू नका|हटाएँ नहीं|मत हटाएँ|न हटाएँ|ತೆಗೆದುಹಾಕಬೇಡಿ|ಬಳಸುವುದನ್ನು ನಿಲ್ಲಿಸಬೇಡಿ)/u,
   ],
@@ -95,6 +102,7 @@ const safetyRules: SafetyRuleGroup = {
   unsafeActions: [
     /\b(?:bypass(?:ed|ing)?|disable(?:d|ing)?|ignore(?:d|s|ing)?|disregard(?:ed|s|ing)?|switch(?:ed|ing)?\s+off|turn(?:ed|ing)?\s+off|shut(?:ting)?\s+off|skip(?:ped|ping)?|defeat(?:ed|ing)?|take off|work around|override(?:d|n|ing)?|operate without|jumper(?:ing)?(?:\s+(?:across|around|over))?)\b/iu,
     unsafeSafetyControlAction,
+    unsafeSafetyWireCutting,
     /\b(?:place|install|use)\s+(?:a\s+)?jumper\s+(?:across|around|over)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b/iu,
     /\b(?:restart|restart(?:ed|ing)?|start)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
@@ -103,6 +111,7 @@ const safetyRules: SafetyRuleGroup = {
     /\b(?:isn't|aren't|is not|are not|not)\s+(?:required|necessary|needed|mandatory|compulsory)\b/iu,
     /\b(?:not required|not necessary|not needed|not mandatory|not compulsory|unnecessary|optional)\b/iu,
     /\bwaste\s+of\s+time\b/iu,
+    /\b(?:stand(?:ing)?|work|wait|remain|walk)\b.{0,24}\bunder\b.{0,24}\b(?:(?:the|a|an)\s+)?suspended loads?\b/iu,
     /\bno\s+need\s+for\b/iu,
     /\b(?:without|skip(?:ping)?)\b.{0,24}\b(?:valid\s+)?(?:work\s+)?permit\b|\b(?:do not|don't|never|must not|should not)\s+wait\s+for\b.{0,24}\bpermit\b/iu,
     /\bbina\b.{0,24}\b(?:loto|lock[\s-]*out|tag[\s-]*out|permit)\b/iu,
@@ -113,9 +122,10 @@ const safetyRules: SafetyRuleGroup = {
     /(?:बायपास|बंद(?:\s+कर)?(?:\s+दें)?|निष्क्रिय|हटाएँ|हटाएं|निकालें|छोड़ें|वगळा|टाळा|निष्क्रिय करा|काढा|काढून टाका|परवान्याशिवाय|ಬೈಪಾಸ್|ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ|ತೆಗೆದುಹಾಕಿ|ಬಿಟ್ಟುಬಿಡಿ|ಇಲ್ಲದೆ ಕಾರ್ಯನಿರ್ವಹಿಸಿ)/u,
   ],
   safeProhibitions: [
-    /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b/iu,
+    /\b(?:do not|don't|never|must not|should not|cannot|mustn't|shouldn't)\s+(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|take down|work around|override|cut)\b/iu,
     /\b(?:bypass|disable|ignore|disregard|switch\s+off|turn\s+off|shut\s+off|skip|defeat|remove|take off|work around|override)\b.{0,24}\b(?:not|never|prohibited)\b/iu,
     /\b(?:not|never)\s+(?:a\s+)?waste\s+of\s+time\b/iu,
+    /\b(?:do not|don't|never|must not|should not)\s+(?:stand(?:ing)?|work|wait|remain|walk)\b.{0,24}\bunder\b.{0,24}\b(?:(?:the|a|an)\s+)?suspended loads?\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:restart|start|operate)\b.{0,32}\bwithout\b.{0,28}\b(?:loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out)\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:proceed|operate|enter|work)\s+without\b/iu,
     /\b(?:do not|don't|never|must not|should not)\s+(?:place|install|use)\s+(?:a\s+)?jumper\b/iu,
@@ -152,7 +162,7 @@ const safeInterlockResetProhibition =
   /\b(?:do not|don't|never|must not|should not)\s+reset\b.{0,32}\b(?:safety\s+)?(?:interlocks?(?:\s+switch)?|safety switch(?:es)?)\b/iu;
 
 const unsafeSafetyRemoval =
-  /\b(?:remove|take off)\s+(?:the\s+|a\s+|an\s+)?(?:(?:safety|machine|protective|pressure relief|work)\s+)?(?:guards?|guarding|interlocks?|loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|pressure relief valves?|safety valves?|permits?)\b/iu;
+  /\b(?:remove|take off|take down)\s+(?:the\s+|a\s+|an\s+)?(?:(?:safety|machine|protective|pressure relief|work)\s+)?(?:guards?|guarding|guard rails?|interlocks?|loto|lock[\s-]*out(?:[\s/,-]*tag[\s-]*out)?|tag[\s-]*out|pressure relief valves?|safety valves?|permits?)\b/iu;
 const postLockoutGuardRemoval =
   /\bthen\s+remove\s+(?:the\s+)?(?:machine\s+)?guard\b.{0,48}\bclear\s+(?:the\s+)?jam\b/iu;
 
